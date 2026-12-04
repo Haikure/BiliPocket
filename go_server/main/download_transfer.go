@@ -33,25 +33,31 @@ func newMediaDownloader() *mediaDownloader {
 
 type idleBody struct {
 	io.ReadCloser
+	ctx    context.Context
 	timer  *time.Timer
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 	idle   time.Duration
 }
+
+var errDownloadIdle = errors.New("连接连续 30 秒无数据")
 
 func (b *idleBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if n > 0 {
 		b.timer.Reset(b.idle)
 	}
+	if err != nil && errors.Is(context.Cause(b.ctx), errDownloadIdle) {
+		err = errDownloadIdle
+	}
 	return n, err
 }
-func (b *idleBody) Close() error { b.timer.Stop(); b.cancel(); return b.ReadCloser.Close() }
+func (b *idleBody) Close() error { b.timer.Stop(); b.cancel(nil); return b.ReadCloser.Close() }
 
 func (d *mediaDownloader) request(ctx context.Context, url, byteRange, validator string) (*http.Response, error) {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancelCause(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		cancel()
+		cancel(nil)
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0")
@@ -63,14 +69,17 @@ func (d *mediaDownloader) request(ctx context.Context, url, byteRange, validator
 	if validator != "" {
 		req.Header.Set("If-Range", validator)
 	}
-	timer := time.AfterFunc(d.idle, cancel)
+	timer := time.AfterFunc(d.idle, func() { cancel(errDownloadIdle) })
 	resp, err := d.client.Do(req)
 	if err != nil {
 		timer.Stop()
-		cancel()
+		if errors.Is(context.Cause(ctx), errDownloadIdle) {
+			err = errDownloadIdle
+		}
+		cancel(nil)
 		return nil, err
 	}
-	resp.Body = &idleBody{ReadCloser: resp.Body, timer: timer, cancel: cancel, idle: d.idle}
+	resp.Body = &idleBody{ReadCloser: resp.Body, ctx: ctx, timer: timer, cancel: cancel, idle: d.idle}
 	return resp, nil
 }
 
@@ -123,6 +132,27 @@ func parseContentRange(s string) (start, end, total int64, ok bool) {
 var errRangeIgnored = errors.New("服务器不支持分段请求")
 
 func (d *mediaDownloader) download(ctx context.Context, url, path, identity string, progress func(int64, int64)) error {
+	const maxIdleRetries = 3
+	for retry := 0; ; retry++ {
+		err := d.downloadOnce(ctx, url, path, identity, progress)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil || !errors.Is(err, errDownloadIdle) || retry >= maxIdleRetries {
+			return err
+		}
+		// Range checkpoints survive each attempt. Pausing also cancels the backoff.
+		timer := time.NewTimer(time.Second << retry)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func (d *mediaDownloader) downloadOnce(ctx context.Context, url, path, identity string, progress func(int64, int64)) error {
 	probe, err := d.request(ctx, url, "bytes=0-0", "")
 	if err != nil {
 		return err

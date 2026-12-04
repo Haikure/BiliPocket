@@ -14,6 +14,8 @@ Rectangle {
     property var dynamicData: ({})
     property string fullscreenImageUrl: ""
     property bool imageFullscreenVisible: false
+    property bool imageOpenPending: false
+    onVisibleChanged: if (!visible) imageOpenPending = false
 
     signal backClicked()
     signal homeRequested()
@@ -72,7 +74,8 @@ Rectangle {
         if (!original) return
         if (controller) controller.toastMessage("正在打开图片...")
         if (controller && typeof imageViewer !== "undefined" && imageViewer) {
-            controller.viewer.prepareImageForViewer(original)
+            imageOpenPending = true
+            controller.viewer.prepareImageForViewer(original, ImageUrl.previewSource(url), Qt.size(320, 170))
             return
         }
         fullscreenImageUrl = original
@@ -249,7 +252,7 @@ Rectangle {
                         anchors.fill: parent
                         // 预览图：CDN 已按 320x170 缩图，限制解码尺寸（大图另走 openPicture）
                         sourceSize: Qt.size(320, 170)
-                        source: ImageUrl.previewSource(modelData)
+                        source: ImageUrl.prioritizedSource(ImageUrl.previewSource(modelData), true)
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         smooth: true
@@ -454,7 +457,7 @@ Rectangle {
             anchors.fill: parent
             anchors.margins: 8
             // 大图查看：保留原图，不加 sourceSize 限制
-            source: ImageUrl.originalImageSource(detailPage.fullscreenImageUrl)
+            source: ImageUrl.prioritizedSource(ImageUrl.originalImageSource(detailPage.fullscreenImageUrl), true)
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             smooth: true
@@ -465,6 +468,8 @@ Rectangle {
         target: controller
         ignoreUnknownSignals: true
         function onCommentImageReadyForViewer(localPath) {
+            if (!detailPage.visible || !detailPage.imageOpenPending) return
+            detailPage.imageOpenPending = false
             detailPage.openSystemImageViewer(localPath)
         }
     }

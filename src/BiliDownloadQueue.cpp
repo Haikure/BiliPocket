@@ -22,7 +22,7 @@ BiliDownloadQueue *BiliDownloadQueue::instance() {
 }
 void BiliDownloadQueue::destroyInstance() { delete s_instance; s_instance = nullptr; }
 BiliDownloadQueue::BiliDownloadQueue(QObject *parent) : QAbstractListModel(parent) {
-  m_poll.setInterval(800);
+  updatePollInterval();
   connect(&m_poll, &QTimer::timeout, this, &BiliDownloadQueue::refresh);
   connect(BiliNetwork::instance(), &BiliNetwork::apiServerReadyChanged, this, &BiliDownloadQueue::refresh);
   connect(BiliNetwork::instance(), &BiliNetwork::apiServerRestartFailed, this, [this]() {
@@ -68,6 +68,36 @@ bool BiliDownloadQueue::command(const QString &action, const QJsonObject &extra)
   return true;
 }
 void BiliDownloadQueue::refresh() { requestNext(); }
+void BiliDownloadQueue::setViewVisible(QObject *view, bool visible) {
+  if (!view) return;
+  if (!m_knownViews.contains(view)) {
+    m_knownViews.insert(view);
+    connect(view, &QObject::destroyed, this, [this, view]() {
+      m_knownViews.remove(view);
+      m_visibleViews.remove(view);
+      updatePollInterval();
+    });
+  }
+  const bool wasVisible = m_visibleViews.contains(view);
+  if (visible) m_visibleViews.insert(view);
+  else m_visibleViews.remove(view);
+  updatePollInterval();
+  if (visible && !wasVisible) refresh();
+}
+void BiliDownloadQueue::updatePollInterval() {
+  bool active = false;
+  for (const auto &task : m_tasks) {
+    const auto state = task.value("state").toString();
+    const bool paused = task.value("paused").toBool() ||
+        (m_paused && !task.value("runWhilePaused").toBool());
+    if (!paused && state != "complete" && state != "error" && state != "deleting") {
+      active = true;
+      break;
+    }
+  }
+  const int interval = m_visibleViews.isEmpty() ? (active ? 5000 : 15000) : (active ? 800 : 3000);
+  if (m_poll.interval() != interval) m_poll.setInterval(interval);
+}
 void BiliDownloadQueue::requestNext() {
   auto *network = BiliNetwork::instance();
   if (m_busy || !network->apiServerReady()) return;
@@ -86,33 +116,44 @@ void BiliDownloadQueue::requestNext() {
     const auto document = QJsonDocument::fromJson(reply->readAll());
     const auto object = document.object();
     if (reply->error() == QNetworkReply::NoError && object.value("code").toInt(-1) == 0) {
-      m_error.clear(); applySnapshot(object.value("data").toObject());
+      applySnapshot(object.value("data").toObject());
       if (command.value("action").toString() == "enqueue") emit message(QStringLiteral("已加入下载队列"));
     } else {
       int code = reply->error();
+      const auto previousError = m_error;
       m_error = object.value("message").toString(reply->errorString());
       BiliNetwork::instance()->checkApiServerFailure(reply, code, m_error);
       if (!command.isEmpty()) emit message(m_error);
-      emit queueChanged();
+      if (m_error != previousError) emit queueChanged();
     }
     reply->deleteLater();
     if (!m_commands.isEmpty()) QTimer::singleShot(0, this, &BiliDownloadQueue::requestNext);
   });
 }
 void BiliDownloadQueue::applySnapshot(const QJsonObject &data) {
+  const auto previousError = m_error;
+  const bool previousPaused = m_paused;
+  const int previousCount = count();
+  const int previousCompleted = completedCount();
   m_error = data.value("error").toString();
   m_paused = data.value("paused").toBool();
   const auto tasks = data.value("tasks").toArray();
+  QSet<QString> taskIds;
+  for (const auto &task : tasks) taskIds.insert(task.toObject().value("id").toString());
   for (int i = m_tasks.size()-1; i >= 0; --i) {
-    bool present = false;
-    for (const auto &task : tasks) if (task.toObject().value("id") == m_tasks[i].value("id")) { present = true; break; }
-    if (!present) { beginRemoveRows({}, i, i); m_tasks.removeAt(i); endRemoveRows(); }
+    if (!taskIds.contains(m_tasks[i].value("id").toString())) {
+      beginRemoveRows({}, i, i); m_tasks.removeAt(i); endRemoveRows();
+    }
   }
   for (int i = 0; i < tasks.size(); ++i) {
-    const auto task = tasks[i].toObject();
+    // Display newest first while the worker retains its FIFO download order.
+    const auto task = tasks[tasks.size() - 1 - i].toObject();
     if (i >= m_tasks.size() || m_tasks[i].value("id") != task.value("id")) {
       beginInsertRows({}, i, i); m_tasks.insert(i, task); endInsertRows();
     } else if (m_tasks[i] != task) { m_tasks[i] = task; emit dataChanged(index(i), index(i), {Qt::UserRole+1}); }
   }
-  emit queueChanged();
+  updatePollInterval();
+  if (m_error != previousError || m_paused != previousPaused ||
+      count() != previousCount || completedCount() != previousCompleted)
+    emit queueChanged();
 }

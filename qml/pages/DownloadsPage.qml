@@ -7,7 +7,12 @@ Item {
     property var queue: null
     signal playRequested(var mediaTask)
     clip: true
-    Component.onCompleted: if (queue) queue.refresh()
+    Component.onCompleted: {
+        if (queue) { queue.setViewVisible(page, visible); queue.refresh() }
+    }
+    onVisibleChanged: if (queue) queue.setViewVisible(page, visible)
+    onQueueChanged: if (queue) queue.setViewVisible(page, visible)
+    Component.onDestruction: if (queue) queue.setViewVisible(page, false)
     Row {
         id: toolbar
         x: 8; y: 2; spacing: 6

@@ -76,6 +76,7 @@ Rectangle {
     signal homeRequested()
     signal playRequested(int quality)
     signal commentsRequested()
+    signal downloadsRequested()
     signal upRequested(var mid, var aid)
     signal seasonRequested(var props)
     signal videoSelected(string bvid)
@@ -888,6 +889,8 @@ Rectangle {
                         width: (parent.width - parent.spacing * 2) / 3
                         iconType: "download"
                         label: "下载"
+                        holdEnabled: true
+                        onLongPressed: detailPage.downloadsRequested()
                         onTriggered: {
                             if (controller) controller.up.downloadVideoToDisk(detailPage.selectedQuality)
                         }
@@ -1822,7 +1825,9 @@ Rectangle {
         id: toolBtn
         property string iconType: ""
         property string label: ""
+        property bool holdEnabled: false
         signal triggered()
+        signal longPressed()
 
         height: 24
         radius: 12
@@ -1904,7 +1909,15 @@ Rectangle {
         MouseArea {
             id: toolArea
             anchors.fill: parent
-            onClicked: toolBtn.triggered()
+            pressAndHoldInterval: 550
+            property bool holdTriggered: false
+            onPressed: holdTriggered = false
+            onPressAndHold: {
+                if (!toolBtn.holdEnabled) { mouse.accepted = false; return }
+                holdTriggered = true
+                toolBtn.longPressed()
+            }
+            onClicked: if (!holdTriggered) toolBtn.triggered()
         }
     }
 
@@ -1968,157 +1981,169 @@ Rectangle {
     // ═══════════════════════════════════════════════════════════
     // 字幕选择弹窗
     // ═══════════════════════════════════════════════════════════
-    Item {
-        id: subtitlePickerOverlay
+    Loader {
+        id: subtitlePickerLoader
         anchors.fill: parent
-        visible: detailPage.subtitlePickerVisible
+        asynchronous: true
+        property bool initialized: false
+        active: detailPage.subtitlePickerVisible || initialized
+        visible: detailPage.subtitlePickerVisible && status === Loader.Ready
         z: 94
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.55)
-        }
-
-        Rectangle {
-            id: subtitlePickerDialog
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 40, 220)
-            height: Math.min(parent.height - 20, 145)
-            radius: 10
-            color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
-            border.color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-            z: 2
-
-            Column {
+        onLoaded: initialized = true
+        sourceComponent: Component {
+            Item {
+                id: subtitlePickerOverlay
                 anchors.fill: parent
-                anchors.margins: 8
-                spacing: 6
+                visible: detailPage.subtitlePickerVisible
+                z: 94
 
-                Text {
-                    text: "选择字幕"
-                    color: "white"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
-                    font.bold: true
-                    anchors.horizontalCenter: parent.horizontalCenter
+                Rectangle {
+                    anchors.fill: parent
+                    color: Qt.rgba(0, 0, 0, 0.55)
                 }
 
-                Text {
-                    text: "当前字幕已选中 ✅"
-                    visible: controller && controller.selectedSubtitleId > 0
-                    color: "#9ae6b4"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 9
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
+                Rectangle {
+                    id: subtitlePickerDialog
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 40, 220)
+                    height: Math.min(parent.height - 20, 145)
+                    radius: 10
+                    color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
+                    border.color: Qt.rgba(1, 1, 1, 0.12)
+                    border.width: 1
+                    z: 2
 
-                ListView {
-                    id: subtitleListDialog
-                    width: parent.width
-                    height: parent.height - 30
-                    model: controller ? controller.subtitleList : []
-                    clip: true
-                    spacing: 4
-                    z: 3
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 6
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "没有字幕"
-                        visible: !controller || controller.subtitleList.length === 0
-                        color: "#94a3b8"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 10
-                    }
+                        Text {
+                            text: "选择字幕"
+                            color: "white"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: true
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
 
-                    header: Item {
-                        width: subtitleListDialog.width
-                        height: 42
+                        Text {
+                            text: "当前字幕已选中 ✅"
+                            visible: controller && controller.selectedSubtitleId > 0
+                            color: "#9ae6b4"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 9
+                            anchors.horizontalCenter: parent.horizontalCenter
+                        }
 
-                        Rectangle {
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            height: 30
-                            radius: 6
-                            color: noSubArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
-
-                            scale: noSubArea.pressed ? 0.92 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 100 } }
+                        ListView {
+                            id: subtitleListDialog
+                            width: parent.width
+                            height: parent.height - 30
+                            model: controller ? controller.subtitleList : []
+                            clip: true
+                            spacing: 4
+                            z: 3
 
                             Text {
                                 anchors.centerIn: parent
-                                width: parent.width - 12
-                                text: "不使用字幕"
-                                color: "white"
+                                text: "没有字幕"
+                                visible: !controller || controller.subtitleList.length === 0
+                                color: "#94a3b8"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
-                                elide: Text.ElideRight
-                                horizontalAlignment: Text.AlignHCenter
                             }
 
-                            MouseArea {
-                                id: noSubArea
-                                anchors.fill: parent
-                                onClicked: {
-                                    if (controller) controller.playback.clearSelectedSubtitle();
-                                    detailPage.subtitlePickerVisible = false;
+                            header: Item {
+                                width: subtitleListDialog.width
+                                height: 42
+
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    height: 30
+                                    radius: 6
+                                    color: noSubArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
+
+                                    scale: noSubArea.pressed ? 0.92 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 12
+                                        text: "不使用字幕"
+                                        color: "white"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 10
+                                        elide: Text.ElideRight
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+
+                                    MouseArea {
+                                        id: noSubArea
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (controller) controller.playback.clearSelectedSubtitle();
+                                            detailPage.subtitlePickerVisible = false;
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
 
-                    delegate: Rectangle {
-                        width: subtitleListDialog.width
-                        height: 34
-                        radius: 6
-                        color: subChooseArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
+                            delegate: Rectangle {
+                                width: subtitleListDialog.width
+                                height: 34
+                                radius: 6
+                                color: subChooseArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
 
-                        scale: subChooseArea.pressed ? 0.92 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                                scale: subChooseArea.pressed ? 0.92 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 100 } }
 
-                        Text {
-                            anchors.centerIn: parent
-                            width: parent.width - 12
-                            text: {
-                                var label = modelData.lan_doc || modelData.lan || ("字幕" + (index + 1));
-                                var subtitleId = modelData.subtitleId || modelData.id || 0;
-                                if (controller && controller.selectedSubtitleId === subtitleId) {
-                                    return label + " ✅";
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 12
+                                    text: {
+                                        var label = modelData.lan_doc || modelData.lan || ("字幕" + (index + 1));
+                                        var subtitleId = modelData.subtitleId || modelData.id || 0;
+                                        if (controller && controller.selectedSubtitleId === subtitleId) {
+                                            return label + " ✅";
+                                        }
+                                        return label;
+                                    }
+                                    color: "white"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
                                 }
-                                return label;
-                            }
-                            color: "white"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            elide: Text.ElideRight
-                            horizontalAlignment: Text.AlignHCenter
-                        }
 
-                        MouseArea {
-                            id: subChooseArea
-                            anchors.fill: parent
-                            onClicked: {
-                                if (controller) {
-                                    var label = modelData.lan_doc || modelData.lan || ("字幕" + (index + 1));
-                                    controller.playback.selectSubtitle(modelData.subtitleId || modelData.id || 0, label);
+                                MouseArea {
+                                    id: subChooseArea
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        if (controller) {
+                                            var label = modelData.lan_doc || modelData.lan || ("字幕" + (index + 1));
+                                            controller.playback.selectSubtitle(modelData.subtitleId || modelData.id || 0, label);
+                                        }
+                                        detailPage.subtitlePickerVisible = false;
+                                    }
                                 }
-                                detailPage.subtitlePickerVisible = false;
                             }
                         }
                     }
                 }
-            }
-        }
 
-        MouseArea {
-            anchors.fill: parent
-            z: 1
-            onClicked: {
-                if (!subtitlePickerDialog.contains(mapToItem(subtitlePickerDialog, mouse.x, mouse.y))) {
-                    detailPage.subtitlePickerVisible = false;
+                MouseArea {
+                    anchors.fill: parent
+                    z: 1
+                    onClicked: {
+                        if (!subtitlePickerDialog.contains(mapToItem(subtitlePickerDialog, mouse.x, mouse.y))) {
+                            detailPage.subtitlePickerVisible = false;
+                        }
+                    }
                 }
             }
         }
@@ -2127,134 +2152,146 @@ Rectangle {
     // ═══════════════════════════════════════════════════════════
     // 投币选择弹窗
     // ═══════════════════════════════════════════════════════════
-    Item {
-        id: coinPickerOverlay
+    Loader {
+        id: coinPickerLoader
         anchors.fill: parent
-        visible: detailPage.coinPickerVisible
+        asynchronous: true
+        property bool initialized: false
+        active: detailPage.coinPickerVisible || initialized
+        visible: detailPage.coinPickerVisible && status === Loader.Ready
         z: 95
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.55)
-        }
-
-        Rectangle {
-            id: coinPickerDialog
-            anchors.centerIn: parent
-            width: 150
-            height: 110
-            radius: 10
-            color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
-            border.color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-            z: 2
-
-            Column {
+        onLoaded: initialized = true
+        sourceComponent: Component {
+            Item {
+                id: coinPickerOverlay
                 anchors.fill: parent
-                anchors.margins: 10
-                spacing: 8
+                visible: detailPage.coinPickerVisible
+                z: 95
 
-                Text {
-                    text: "选择投币数量"
-                    color: "white"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
-                    font.bold: true
-                    anchors.horizontalCenter: parent.horizontalCenter
+                Rectangle {
+                    anchors.fill: parent
+                    color: Qt.rgba(0, 0, 0, 0.55)
                 }
 
                 Rectangle {
-                    width: parent.width
-                    height: 22
-                    radius: 6
-                    color: coinLikeArea.pressed ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                    id: coinPickerDialog
+                    anchors.centerIn: parent
+                    width: 150
+                    height: 110
+                    radius: 10
+                    color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
+                    border.color: Qt.rgba(1, 1, 1, 0.12)
+                    border.width: 1
+                    z: 2
 
-                    scale: coinLikeArea.pressed ? 0.92 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 100 } }
-
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Rectangle {
-                            width: 12
-                            height: 12
-                            radius: 3
-                            color: detailPage.coinSelectLike ? primaryColor : "transparent"
-                            border.color: detailPage.coinSelectLike ? primaryColor : Qt.rgba(1, 1, 1, 0.35)
-                            border.width: 1
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: detailPage.coinSelectLike ? "✓" : ""
-                                color: "white"
-                                font.pixelSize: 8
-                                font.bold: true
-                            }
-                        }
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 8
 
                         Text {
-                            text: "同时点赞"
-                            color: "#cbd5e1"
+                            text: "选择投币数量"
+                            color: "white"
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: 11
+                            font.bold: true
+                            anchors.horizontalCenter: parent.horizontalCenter
                         }
-                    }
-
-                    MouseArea {
-                        id: coinLikeArea
-                        anchors.fill: parent
-                        onClicked: detailPage.coinSelectLike = !detailPage.coinSelectLike
-                    }
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-
-                    Repeater {
-                        model: [1, 2]
 
                         Rectangle {
-                            width: 44
-                            height: 28
+                            width: parent.width
+                            height: 22
                             radius: 6
-                            color: coinChooseArea.pressed ? primaryDark : primaryColor
+                            color: coinLikeArea.pressed ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
 
-                            scale: coinChooseArea.pressed ? 0.9 : 1.0
+                            scale: coinLikeArea.pressed ? 0.92 : 1.0
                             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 100 } }
 
-                            Text {
+                            Row {
                                 anchors.centerIn: parent
-                                text: modelData + "币"
-                                color: "white"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.bold: true
+                                spacing: 6
+
+                                Rectangle {
+                                    width: 12
+                                    height: 12
+                                    radius: 3
+                                    color: detailPage.coinSelectLike ? primaryColor : "transparent"
+                                    border.color: detailPage.coinSelectLike ? primaryColor : Qt.rgba(1, 1, 1, 0.35)
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: detailPage.coinSelectLike ? "✓" : ""
+                                        color: "white"
+                                        font.pixelSize: 8
+                                        font.bold: true
+                                    }
+                                }
+
+                                Text {
+                                    text: "同时点赞"
+                                    color: "#cbd5e1"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                }
                             }
 
                             MouseArea {
-                                id: coinChooseArea
+                                id: coinLikeArea
                                 anchors.fill: parent
-                                onClicked: {
-                                    if (controller) controller.favorite.addCoin(modelData, detailPage.coinSelectLike)
-                                    detailPage.coinPickerVisible = false
+                                onClicked: detailPage.coinSelectLike = !detailPage.coinSelectLike
+                            }
+                        }
+
+                        Row {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 10
+
+                            Repeater {
+                                model: [1, 2]
+
+                                Rectangle {
+                                    width: 44
+                                    height: 28
+                                    radius: 6
+                                    color: coinChooseArea.pressed ? primaryDark : primaryColor
+
+                                    scale: coinChooseArea.pressed ? 0.9 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData + "币"
+                                        color: "white"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: coinChooseArea
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (controller) controller.favorite.addCoin(modelData, detailPage.coinSelectLike)
+                                            detailPage.coinPickerVisible = false
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        MouseArea {
-            anchors.fill: parent
-            z: 1
-            onClicked: {
-                if (!coinPickerDialog.contains(mapToItem(coinPickerDialog, mouse.x, mouse.y))) {
-                    detailPage.coinPickerVisible = false
+                MouseArea {
+                    anchors.fill: parent
+                    z: 1
+                    onClicked: {
+                        if (!coinPickerDialog.contains(mapToItem(coinPickerDialog, mouse.x, mouse.y))) {
+                            detailPage.coinPickerVisible = false
+                        }
+                    }
                 }
             }
         }
@@ -2263,91 +2300,103 @@ Rectangle {
     // ═══════════════════════════════════════════════════════════
     // 收藏夹选择弹窗
     // ═══════════════════════════════════════════════════════════
-    Item {
-        id: favoritePickerOverlay
+    Loader {
+        id: favoritePickerLoader
         anchors.fill: parent
-        visible: detailPage.favoritePickerVisible
+        asynchronous: true
+        property bool initialized: false
+        active: detailPage.favoritePickerVisible || initialized
+        visible: detailPage.favoritePickerVisible && status === Loader.Ready
         z: 95
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.55)
-        }
-
-        Rectangle {
-            id: favoritePickerDialog
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 40, 220)
-            height: Math.min(parent.height - 20, 145)
-            radius: 10
-            color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
-            border.color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-            z: 2
-
-            Column {
+        onLoaded: initialized = true
+        sourceComponent: Component {
+            Item {
+                id: favoritePickerOverlay
                 anchors.fill: parent
-                anchors.margins: 8
-                spacing: 6
+                visible: detailPage.favoritePickerVisible
+                z: 95
 
-                Text {
-                    text: "选择收藏夹"
-                    color: "white"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
-                    font.bold: true
-                    anchors.horizontalCenter: parent.horizontalCenter
+                Rectangle {
+                    anchors.fill: parent
+                    color: Qt.rgba(0, 0, 0, 0.55)
                 }
 
-                ListView {
-                    id: favoriteFolderListDialog
-                    width: parent.width
-                    height: parent.height - 30
-                    model: controller ? controller.favorite.favoriteFolderModel() : null
-                    clip: true
-                    spacing: 4
-                    z: 3
+                Rectangle {
+                    id: favoritePickerDialog
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 40, 220)
+                    height: Math.min(parent.height - 20, 145)
+                    radius: 10
+                    color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
+                    border.color: Qt.rgba(1, 1, 1, 0.12)
+                    border.width: 1
+                    z: 2
 
-                    delegate: Rectangle {
-                        width: favoriteFolderListDialog.width
-                        height: 34
-                        radius: 6
-                        color: favChooseArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
-
-                        scale: favChooseArea.pressed ? 0.92 : 1.0
-                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 6
 
                         Text {
-                            anchors.centerIn: parent
-                            width: parent.width - 12
-                            text: model.title || "未命名收藏夹"
+                            text: "选择收藏夹"
                             color: "white"
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            elide: Text.ElideRight
-                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 11
+                            font.bold: true
+                            anchors.horizontalCenter: parent.horizontalCenter
                         }
 
-                        MouseArea {
-                            id: favChooseArea
-                            anchors.fill: parent
-                            onClicked: {
-                                if (controller) controller.favorite.toggleFavoriteTo(model.id)
-                                detailPage.favoritePickerVisible = false
+                        ListView {
+                            id: favoriteFolderListDialog
+                            width: parent.width
+                            height: parent.height - 30
+                            model: controller ? controller.favorite.favoriteFolderModel() : null
+                            clip: true
+                            spacing: 4
+                            z: 3
+
+                            delegate: Rectangle {
+                                width: favoriteFolderListDialog.width
+                                height: 34
+                                radius: 6
+                                color: favChooseArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
+
+                                scale: favChooseArea.pressed ? 0.92 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 12
+                                    text: model.title || "未命名收藏夹"
+                                    color: "white"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+
+                                MouseArea {
+                                    id: favChooseArea
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        if (controller) controller.favorite.toggleFavoriteTo(model.id)
+                                        detailPage.favoritePickerVisible = false
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        MouseArea {
-            anchors.fill: parent
-            z: 1
-            onClicked: {
-                if (!favoritePickerDialog.contains(mapToItem(favoritePickerDialog, mouse.x, mouse.y))) {
-                    detailPage.favoritePickerVisible = false
+                MouseArea {
+                    anchors.fill: parent
+                    z: 1
+                    onClicked: {
+                        if (!favoritePickerDialog.contains(mapToItem(favoritePickerDialog, mouse.x, mouse.y))) {
+                            detailPage.favoritePickerVisible = false
+                        }
+                    }
                 }
             }
         }

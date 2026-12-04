@@ -383,6 +383,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             id: searchLoader
             // 仅在“搜索页自身”或“从搜索页进入的下级页面(栈内仍包含 search)”时保持实例
             // 这样只有在真正退出搜索页（search 出栈）时才会销毁 SearchPage
@@ -415,6 +416,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             id: detailLoader
             // 仅在“详情页自身”或“从详情页进入的下级页面(栈内仍包含detail)”时保持实例
             // 这样只有在从详情页返回(goBack 导致 detail 出栈)时才会销毁
@@ -435,6 +437,7 @@ Rectangle {
                         root.navigateTo("player")
                     }
                     onCommentsRequested: root.navigateTo("comments", { bvid: root.detailBvid || controller.videoBvid })
+                    onDownloadsRequested: root.navigateTo("downloads")
                     onUpRequested: {
                         if (mid > 0) root.navigateTo("up", { mid: mid, fromViewAid: aid });
                     }
@@ -464,6 +467,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             active: currentPage === "comments" || root.stackContains("comments")
             visible: currentPage === "comments"
             enabled: visible
@@ -483,6 +487,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             id: rankingLoader
             // 在排行榜页或从排行榜进入详情页时保持实例
             active: currentPage === "ranking" || root.stackContains("ranking")
@@ -509,6 +514,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             id: dynamicLoader
             active: currentPage === "dynamic" || root.stackContains("dynamic")
             visible: currentPage === "dynamic"
@@ -542,6 +548,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             id: dynamicDetailLoader
             active: currentPage === "dynamicDetail" || root.stackContains("dynamicDetail")
             visible: currentPage === "dynamicDetail"
@@ -573,6 +580,34 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
+            active: currentPage === "downloads" || root.stackContains("downloads")
+            visible: currentPage === "downloads"
+            enabled: visible
+            anchors.fill: parent
+            sourceComponent: Component {
+                Rectangle {
+                    color: Theme.bgPrimary
+                    Components.TitleBar {
+                        id: downloadsTitleBar
+                        anchors.top: parent.top
+                        title: "我的缓存"
+                        onBackClicked: root.goBack()
+                        onHomeClicked: root.goHome()
+                    }
+                    Pages.DownloadsPage {
+                        anchors.top: downloadsTitleBar.bottom
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right
+                        queue: root.rootController ? root.rootController.downloadQueue : null
+                        onPlayRequested: root.playDownloadedMedia(mediaTask)
+                    }
+                }
+            }
+        }
+
+        Loader {
+            asynchronous: true
             // 仅在用户页或从用户页进入详情时保持实例
             active: currentPage === "user" || root.stackContains("user")
             visible: currentPage === "user"
@@ -596,6 +631,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             active: currentPage === "watchLater" || root.stackContains("watchLater")
             visible: currentPage === "watchLater"
             enabled: visible
@@ -617,6 +653,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             active: currentPage === "up" || root.stackContains("up")
             visible: currentPage === "up"
             enabled: visible
@@ -645,6 +682,7 @@ Rectangle {
         }
 
         Loader {
+            asynchronous: true
             id: seasonPageLoader
             active: currentPage === "season" || root.stackContains("season")
             visible: currentPage === "season"

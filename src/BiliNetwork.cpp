@@ -186,7 +186,6 @@ BiliNetwork::BiliNetwork(QObject *parent)
       m_apiBase("http://127.0.0.1:8000"),
       m_apiServerLockPath("/tmp/bilipocket-server-8000.lock"),
       m_requestTimeout(10000) {
-  m_nam->setTransferTimeout(m_requestTimeout);
   // JSON 解析线程池：适当提高并发，避免多个列表响应排队过久
   m_jsonPool.setMaxThreadCount(4);
 }
@@ -482,10 +481,7 @@ void BiliNetwork::get(const QString &path, const QMap<QString, QString> &params,
   request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
   applyCommonHeaders(request);
 
-  // 全局 10s 空闲超时会截断合并等长时间无数据回流的请求，用请求级超时覆盖
-  if (timeoutMs > 0) {
-    request.setTransferTimeout(timeoutMs);
-  }
+  request.setTransferTimeout(timeoutMs > 0 ? timeoutMs : m_requestTimeout);
 
   QNetworkReply *reply = m_nam->get(request);
   if (!reply) {
@@ -556,42 +552,45 @@ void BiliNetwork::downloadImage(const QUrl &url, RawCallback onSuccess,
 
   trackReply(reply);
 
-  // 限制下载大小
+  // Each image has a byte-idle deadline; a progressing original may take longer.
   constexpr qint64 MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
-
-  connect(reply, &QNetworkReply::downloadProgress,
+  QTimer *timer = new QTimer(reply);
+  timer->setSingleShot(true);
+  timer->setInterval(30000);
+  connect(timer, &QTimer::timeout, reply, [reply]() {
+    if (reply->isRunning()) {
+      reply->setProperty(kRequestTimedOut, true);
+      reply->abort();
+    }
+  });
+  connect(reply, &QIODevice::readyRead, timer, [timer]() { timer->start(); });
+  connect(reply, &QNetworkReply::downloadProgress, reply,
           [reply](qint64 received, qint64 total) {
-            Q_UNUSED(total)
-            if (received > MAX_IMAGE_SIZE) {
+            if (received > MAX_IMAGE_SIZE || total > MAX_IMAGE_SIZE) {
+              reply->setProperty("biliImageSizeExceeded", true);
               reply->abort();
             }
           });
-
-  QPointer<QNetworkReply> safeReply(reply);
-  QTimer *timer = new QTimer(this);
-  timer->setSingleShot(true);
-  connect(timer, &QTimer::timeout, this, [safeReply, timer]() {
-    if (safeReply && safeReply->isRunning()) {
-      safeReply->setProperty(kRequestTimedOut, true);
-      safeReply->abort();
-    }
-    timer->disconnect();
-    timer->deleteLater();
-  });
-  timer->start(10000);
+  timer->start();
 
   connect(reply, &QNetworkReply::finished, this,
           [this, reply, onSuccess, onError, timer]() {
             timer->stop();
-            timer->disconnect();
-            timer->deleteLater();
             untrackReply(reply);
 
-            if (reply->error() == QNetworkReply::NoError) {
+            if (reply->property(kRequestCanceled).toBool()) {
+              if (onError) onError(QNetworkReply::OperationCanceledError, "请求已取消");
+            } else if (reply->property("biliImageSizeExceeded").toBool()) {
+              if (onError) onError(-14, "图片超过 10 MB，无法加载原图");
+            } else if (reply->property(kRequestTimedOut).toBool() || reply->error() == QNetworkReply::TimeoutError) {
+              if (onError) onError(QNetworkReply::TimeoutError, "图片下载超时（30 秒未收到数据）");
+            } else if (reply->error() == QNetworkReply::NoError) {
               QByteArray data = reply->readAll();
               if (data.isEmpty()) {
                 if (onError)
                   onError(-4, "图片数据为空");
+              } else if (data.size() > MAX_IMAGE_SIZE) {
+                if (onError) onError(-14, "图片超过 10 MB，无法加载原图");
               } else {
                 if (onSuccess)
                   onSuccess(data);

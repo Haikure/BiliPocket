@@ -18,6 +18,7 @@ Rectangle {
 
     // 0=个人中心, 1=收藏夹列表, 2=收藏夹详情, 3=最近观看, 4=设置, 5=字幕设置, 6=偏好设置, 7=缓存
     property int favView: 0
+    property bool settingsCreated: false
     property string currentFavTitle: ""
     property int currentFavId: 0
     property real recentHistoryContentX: 0
@@ -171,6 +172,7 @@ Rectangle {
 
     onFavViewChanged: {
         var nextView = normalizedFavView(favView)
+        if (nextView === 4) settingsCreated = true
         if (nextView === lastAnimatedFavView)
             return
         previousFavView = lastAnimatedFavView
@@ -231,6 +233,7 @@ Rectangle {
         anchors.top: titleBar.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
         active: userPage.favView === 7
+        asynchronous: true
         visible: active
         z: 5
         sourceComponent: Component {
@@ -1712,10 +1715,12 @@ Rectangle {
         }
 
         // ── 设置页 ──
-        SettingsPage {
-            id: settingsPage
+        Loader {
+            id: settingsLoader
             anchors.fill: parent
-            visible: userPage.shouldShowManagedView(4)
+            active: userPage.settingsCreated
+            asynchronous: true
+            visible: userPage.shouldShowManagedView(4) && status === Loader.Ready
             enabled: userPage.isManagedViewCurrent(4)
             opacity: userPage.isManagedViewCurrent(4) ? 1 : 0
             z: userPage.isManagedViewCurrent(4) ? 1 : 0
@@ -1724,10 +1729,14 @@ Rectangle {
                 Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
             }
             Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
-            controller: userPage.controller
-            viewMode: favView
-            onRequestSubtitleSettings: userPage.favView = 5
-            onRequestPreferenceSettings: userPage.favView = 6
+            sourceComponent: Component {
+                SettingsPage {
+                    controller: userPage.controller
+                    viewMode: userPage.favView
+                    onRequestSubtitleSettings: userPage.favView = 5
+                    onRequestPreferenceSettings: userPage.favView = 6
+                }
+            }
         }
 
         // ── 收藏夹详情 ──

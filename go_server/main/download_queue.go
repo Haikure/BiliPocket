@@ -97,6 +97,10 @@ func newDownloadQueue(root, output string) *downloadQueue {
 			}
 			tasks = append(tasks, t)
 			if t.State == "complete" {
+				if info, err := os.Stat(t.Output); err == nil && info.Mode().IsRegular() {
+					t.Received = info.Size()
+					t.Total = info.Size()
+				}
 				_ = os.RemoveAll(q.taskDir(t.ID))
 			}
 		}
@@ -441,6 +445,8 @@ func (q *downloadQueue) run() {
 					t.State = "complete"
 					t.Status = task.Status
 					t.Progress = 1
+					t.Received = task.Received
+					t.Total = task.Total
 					t.Output = task.Output
 					t.Paused = false
 					t.RunWhilePaused = false
@@ -592,7 +598,7 @@ func (q *downloadQueue) transfer(ctx context.Context, t *downloadTask, streamURL
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("%s（30 秒无数据会中止，可继续）: %w", label, err)
+		return fmt.Errorf("%s: %w", label, err)
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -873,6 +879,8 @@ func (q *downloadQueue) finishPublication(ctx context.Context, t *downloadTask, 
 			t.Status = "已完成 · 字幕保存失败"
 		}
 	}
+	t.Received = p.Size
+	t.Total = p.Size
 	return nil
 }
 

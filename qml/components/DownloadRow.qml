@@ -12,8 +12,11 @@ Item {
     readonly property bool controllable: task.state !== "complete" && task.state !== "deleting"
     readonly property bool transferring: task.state === "downloading" && !taskPaused
     readonly property bool merging: task.state === "merging" && !taskPaused
+    readonly property string downloadKind: task.kind || "DASH"
+    readonly property int downloadQuality: task.actualQuality || task.quality || 0
     readonly property real downloadProgress: Math.max(0, Math.min(1, task.progress || 0))
     readonly property string progressLabel: Math.floor(downloadProgress * 100) + "%"
+    readonly property string sizeLabel: byteSize(task.received || 0) + " / " + (task.total > 0 ? byteSize(task.total) : "--")
     readonly property bool showProgress: downloadProgress > 0 &&
         (task.state === "downloading" || task.state === "paused" || task.state === "queued" ||
          task.state === "resolving" || task.state === "error")
@@ -28,7 +31,15 @@ Item {
     function speedLabel(bytes) {
         return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB/s" : Math.round(bytes / 1024) + " KB/s"
     }
-    onTaskChanged: { badges.requestPaint(); progressMask.requestPaint() }
+    function byteSize(bytes) {
+        if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + " GB"
+        if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MB"
+        if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KB"
+        return Math.round(bytes) + " B"
+    }
+    onDownloadKindChanged: badges.requestPaint()
+    onDownloadQualityChanged: badges.requestPaint()
+    onDownloadProgressChanged: if (showProgress) progressMask.requestPaint()
     Behavior on reveal { enabled: !swipe.pressed; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
     Rectangle {
@@ -84,11 +95,11 @@ Item {
         }
         Canvas {
             id: badges
-            x: 84; y: 22; width: parent.width - 92; height: 13
+            x: 84; y: 22; width: 96; height: 13
             onPaint: {
                 var c = getContext("2d"); c.clearRect(0,0,width,height)
                 c.font = "bold 9px sans-serif"; c.textBaseline = "middle"
-                var labels = [row.task.kind || "DASH", row.qualityLabel(row.task.actualQuality || row.task.quality)]
+                var labels = [row.downloadKind, row.qualityLabel(row.downloadQuality)]
                 var x = 0
                 for (var i=0; i<labels.length; ++i) {
                     var w = Math.ceil(c.measureText(labels[i]).width) + 10
@@ -98,6 +109,18 @@ Item {
                     c.fillText(labels[i],x+5,7); x += w+4
                 }
             }
+        }
+        Text {
+            anchors.left: badges.right; anchors.leftMargin: 4
+            anchors.right: parent.right; anchors.rightMargin: 8
+            y: 22; height: 13
+            visible: row.task.received > 0 || row.task.total > 0
+            text: row.sizeLabel
+            horizontalAlignment: Text.AlignRight
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            color: Theme.textSecondary
+            font.family: Theme.fontFamily; font.pixelSize: 8
         }
         Text {
             x: 84; y: 36; width: parent.width - 92; height: 12

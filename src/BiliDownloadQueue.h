@@ -32,6 +32,7 @@ public:
   Q_INVOKABLE void resumeTask(const QString &id);
   Q_INVOKABLE void remove(const QString &id);
   Q_INVOKABLE void refresh();
+  Q_INVOKABLE void setViewVisible(QObject *view, bool visible);
 signals:
   void queueChanged();
   void message(const QString &text);
@@ -40,12 +41,15 @@ private:
   bool command(const QString &action, const QJsonObject &extra = {});
   void requestNext();
   void applySnapshot(const QJsonObject &data);
+  void updatePollInterval();
   static BiliDownloadQueue *s_instance;
   QNetworkAccessManager m_nam;
   QTimer m_poll;
   QVector<QJsonObject> m_tasks;
   QVector<QJsonObject> m_commands;
   QSet<QString> m_pendingTaskKeys;
+  QSet<QObject *> m_knownViews;
+  QSet<QObject *> m_visibleViews;
   bool m_paused = false;
   bool m_busy = false;
   QString m_error;
