@@ -29,6 +29,7 @@ Item {
     property bool isLive: false
     property bool isForward: false
     property bool imageActive: true
+    property bool imagesInViewport: false
     readonly property bool clickable: (isVideo && majorBvid.length > 0)
                                       || isImage || isArticle || isForward
                                       || text.length > 0 || majorTitle.length > 0
@@ -47,7 +48,22 @@ Item {
     }
 
     function cdnImageSource(url, suffix) {
-        return ImageUrl.cdnImageSource(url, suffix)
+        return ImageUrl.prioritizedSource(ImageUrl.cdnImageSource(url, suffix), imagesInViewport)
+    }
+
+    function updateImagePriority() {
+        var view = ListView.view
+        imagesInViewport = !view || (y + height >= view.contentY && y <= view.contentY + view.height)
+    }
+    Component.onCompleted: updateImagePriority()
+    onYChanged: updateImagePriority()
+    onHeightChanged: updateImagePriority()
+    Connections {
+        target: card.ListView.view
+        function onMovementEnded() { card.updateImagePriority() }
+        function onContentYChanged() {
+            if (target && !target.moving) card.updateImagePriority()
+        }
     }
 
     function pictureAt(i) {
@@ -91,7 +107,8 @@ Item {
                             if (!card.imageActive || !card.authorFace) return ""
                             var s = String(card.authorFace)
                             if (s.indexOf("image://") === 0 || s.indexOf("data:image/") === 0) return s
-                            return "image://bili/round/size/48x48/" + encodeURIComponent(s)
+                            return ImageUrl.prioritizedSource("image://bili/round/size/48x48/" + encodeURIComponent(s),
+                                                              card.imagesInViewport)
                         }
                         sourceSize: Qt.size(48, 48)
                         fillMode: Image.PreserveAspectCrop

@@ -67,6 +67,8 @@ function previewSource(url) {
 
 // 原图（走 image://bili/original/ 通道，先剥掉 @ 后缀）。
 function originalImageSource(url) {
+    if (url && (String(url).indexOf("file:") === 0 ||
+                (String(url).charAt(0) === "/" && String(url).charAt(1) !== "/"))) return url
     var s = originalUrl(url)
     if (!s) return ""
     if (_isPassthrough(s)) return s
@@ -87,4 +89,11 @@ function sizedProviderSource(url, w, h) {
     var s = String(url)
     if (_isPassthrough(s)) return s
     return "image://bili/size/" + w + "x" + h + "/" + encodeURIComponent(s)
+}
+
+// Priority affects scheduling only; both variants share the provider's cache and I/O.
+function prioritizedSource(source, priority) {
+    if (!priority || !source || source.indexOf("image://bili/") !== 0 ||
+            source.indexOf("image://bili/priority/") === 0) return source
+    return "image://bili/priority/" + source.slice("image://bili/".length)
 }

@@ -186,7 +186,6 @@ BiliNetwork::BiliNetwork(QObject *parent)
       m_apiBase("http://127.0.0.1:8000"),
       m_apiServerLockPath("/tmp/bilipocket-server-8000.lock"),
       m_requestTimeout(10000) {
-  m_nam->setTransferTimeout(m_requestTimeout);
   // JSON 解析线程池：适当提高并发，避免多个列表响应排队过久
   m_jsonPool.setMaxThreadCount(4);
 }
@@ -295,7 +294,13 @@ void BiliNetwork::finishApiServerRestart(bool ok) {
     emit apiServerRecovered();
   else
     emit apiServerRestartFailed();
-  setApiServerReady(true);
+  if (ok) {
+    setApiServerReady(true);
+  } else {
+    const auto pending = std::move(m_pendingRequests);
+    m_pendingRequests.clear();
+    for (const auto &request : pending) if (request.onError) request.onError(-18, QStringLiteral("Go 服务启动失败，请重试"));
+  }
 }
 
 void BiliNetwork::resetApiServerState() {
@@ -355,6 +360,7 @@ void BiliNetwork::setApiServerReady(bool ready) {
     return;
   }
   m_apiServerReady = ready;
+  emit apiServerReadyChanged();
   if (ready) {
     flushPendingRequests();
     return;
@@ -368,9 +374,8 @@ void BiliNetwork::setApiServerReady(bool ready) {
     if (m_apiServerReady || m_readyGateGeneration != generation) {
       return;
     }
-    qWarning() << "[BiliNet] API ready gate timed out, force reopening";
-    m_apiServerReady = true;
-    flushPendingRequests();
+    qWarning() << "[BiliNet] API startup timed out";
+    finishApiServerRestart(false);
   });
 }
 
@@ -386,7 +391,7 @@ void BiliNetwork::flushPendingRequests() {
     current.append(m_pendingRequests.takeFirst());
   }
   for (PendingRequest &req : current) {
-    get(req.path, req.params, std::move(req.onSuccess), std::move(req.onError));
+    get(req.path, req.params, std::move(req.onSuccess), std::move(req.onError), req.timeoutMs);
   }
   if (!m_pendingRequests.isEmpty()) {
     QTimer::singleShot(400, this, [this]() { flushPendingRequests(); });
@@ -433,7 +438,7 @@ void BiliNetwork::get(const QString &path, const QMap<QString, QString> &params,
       return;
     }
     m_pendingRequests.append(
-        {path, params, std::move(onSuccess), std::move(onError)});
+        {path, params, std::move(onSuccess), std::move(onError), timeoutMs});
     return;
   }
 
@@ -476,10 +481,7 @@ void BiliNetwork::get(const QString &path, const QMap<QString, QString> &params,
   request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
   applyCommonHeaders(request);
 
-  // 全局 10s 空闲超时会截断合并等长时间无数据回流的请求，用请求级超时覆盖
-  if (timeoutMs > 0) {
-    request.setTransferTimeout(timeoutMs);
-  }
+  request.setTransferTimeout(timeoutMs > 0 ? timeoutMs : m_requestTimeout);
 
   QNetworkReply *reply = m_nam->get(request);
   if (!reply) {
@@ -550,42 +552,45 @@ void BiliNetwork::downloadImage(const QUrl &url, RawCallback onSuccess,
 
   trackReply(reply);
 
-  // 限制下载大小
+  // Each image has a byte-idle deadline; a progressing original may take longer.
   constexpr qint64 MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
-
-  connect(reply, &QNetworkReply::downloadProgress,
+  QTimer *timer = new QTimer(reply);
+  timer->setSingleShot(true);
+  timer->setInterval(30000);
+  connect(timer, &QTimer::timeout, reply, [reply]() {
+    if (reply->isRunning()) {
+      reply->setProperty(kRequestTimedOut, true);
+      reply->abort();
+    }
+  });
+  connect(reply, &QIODevice::readyRead, timer, [timer]() { timer->start(); });
+  connect(reply, &QNetworkReply::downloadProgress, reply,
           [reply](qint64 received, qint64 total) {
-            Q_UNUSED(total)
-            if (received > MAX_IMAGE_SIZE) {
+            if (received > MAX_IMAGE_SIZE || total > MAX_IMAGE_SIZE) {
+              reply->setProperty("biliImageSizeExceeded", true);
               reply->abort();
             }
           });
-
-  QPointer<QNetworkReply> safeReply(reply);
-  QTimer *timer = new QTimer(this);
-  timer->setSingleShot(true);
-  connect(timer, &QTimer::timeout, this, [safeReply, timer]() {
-    if (safeReply && safeReply->isRunning()) {
-      safeReply->setProperty(kRequestTimedOut, true);
-      safeReply->abort();
-    }
-    timer->disconnect();
-    timer->deleteLater();
-  });
-  timer->start(10000);
+  timer->start();
 
   connect(reply, &QNetworkReply::finished, this,
           [this, reply, onSuccess, onError, timer]() {
             timer->stop();
-            timer->disconnect();
-            timer->deleteLater();
             untrackReply(reply);
 
-            if (reply->error() == QNetworkReply::NoError) {
+            if (reply->property(kRequestCanceled).toBool()) {
+              if (onError) onError(QNetworkReply::OperationCanceledError, "请求已取消");
+            } else if (reply->property("biliImageSizeExceeded").toBool()) {
+              if (onError) onError(-14, "图片超过 10 MB，无法加载原图");
+            } else if (reply->property(kRequestTimedOut).toBool() || reply->error() == QNetworkReply::TimeoutError) {
+              if (onError) onError(QNetworkReply::TimeoutError, "图片下载超时（30 秒未收到数据）");
+            } else if (reply->error() == QNetworkReply::NoError) {
               QByteArray data = reply->readAll();
               if (data.isEmpty()) {
                 if (onError)
                   onError(-4, "图片数据为空");
+              } else if (data.size() > MAX_IMAGE_SIZE) {
+                if (onError) onError(-14, "图片超过 10 MB，无法加载原图");
               } else {
                 if (onSuccess)
                   onSuccess(data);
@@ -613,8 +618,7 @@ void BiliNetwork::downloadVideo(const QString &url, const QString &targetPath,
 
   QNetworkRequest request(downloadUrl);
   applyCommonHeaders(request);
-  // 弱网卡顿时 10s 空闲超时会误杀下载，改为 300s（与下方总超时 QTimer 一致）
-  request.setTransferTimeout(300000);
+  request.setTransferTimeout(30000);
 
   QNetworkReply *reply = m_nam->get(request);
   if (!reply) {
@@ -663,7 +667,9 @@ void BiliNetwork::downloadVideo(const QString &url, const QString &targetPath,
 
   // 在数据可读时写入文件；写失败立即中止下载
   auto writeFailed = std::make_shared<bool>(false);
-  connect(reply, &QNetworkReply::readyRead, [file, reply, writeFailed]() {
+  QTimer *timer = new QTimer(reply);
+  timer->setSingleShot(true);
+  connect(reply, &QNetworkReply::readyRead, [file, reply, writeFailed, timer]() {
     if (*writeFailed || !file || !file->isOpen() || !reply) {
         return;
     }
@@ -674,6 +680,7 @@ void BiliNetwork::downloadVideo(const QString &url, const QString &targetPath,
     if (data.isEmpty()) {
         return;
     }
+    timer->start(30000);
     const qint64 written = file->write(data);
     if (written != data.size() || file->error() != QFileDevice::NoError) {
         *writeFailed = true;
@@ -683,18 +690,14 @@ void BiliNetwork::downloadVideo(const QString &url, const QString &targetPath,
   });
 
   QPointer<QNetworkReply> safeReply(reply);
-  QTimer *timer = new QTimer(this);
-  timer->setSingleShot(true);
-  connect(timer, &QTimer::timeout, this, [safeReply, timer]() {
+  connect(timer, &QTimer::timeout, this, [safeReply]() {
     if (safeReply && safeReply->isRunning()) {
       safeReply->setProperty(kRequestTimedOut, true);
       safeReply->abort();
     }
-    timer->disconnect();
-    timer->deleteLater();
   });
-  // 视频下载超时时间设为 5 分钟
-  timer->start(300000);
+  // A byte-idle timeout permits arbitrarily large downloads.
+  timer->start(30000);
 
   connect(reply, &QNetworkReply::finished, this,
           [this, reply, file, targetPath, onSuccess, onError, timer,

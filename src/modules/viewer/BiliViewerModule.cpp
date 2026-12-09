@@ -1,14 +1,16 @@
 #include "modules/viewer/BiliViewerModule.h"
 #include "BiliController.h"
+#include "BiliImageProvider.h"
 #include "BiliNetwork.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QNetworkReply>
 #include <QPointer>
-#include <QStandardPaths>
+#include <QSaveFile>
 #include <QUrl>
 
 namespace {
@@ -23,12 +25,38 @@ QString biliViewerImageExtFromUrl(const QString &url) {
   return ".jpg";
 }
 
+bool saveViewerImage(const QString &path, const QByteArray &data) {
+  QBuffer buffer;
+  buffer.setData(data);
+  buffer.open(QIODevice::ReadOnly);
+  QImageReader reader(&buffer);
+  if (!reader.canRead()) return false;
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size()) return false;
+  return file.commit();
+}
+
+QString saveViewerPreview(const QString &path, const QString &source, const QSize &size) {
+  if (source.isEmpty()) return QString();
+  // Keep the CDN bytes when available, so the fallback is not a cropped thumbnail.
+  const auto data = BiliImageProvider::cachedImageData(source);
+  if (!data.isEmpty() && saveViewerImage(path, data)) return path;
+  const auto image = BiliImageProvider::cachedImage(source, size);
+  if (image.isNull()) return QString();
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit())
+    return QString();
+  return path;
+}
+
 }  // namespace
 
 BiliViewerModule::BiliViewerModule(BiliController *controller)
     : QObject(controller), m_controller(controller) {}
 
-void BiliViewerModule::prepareImageForViewer(const QString &url) {
+void BiliViewerModule::prepareImageForViewer(const QString &url,
+                                            const QString &previewSource,
+                                            const QSize &previewSize) {
   QString u = url.trimmed();
   if (u.isEmpty()) {
     emit m_controller->toastMessage("图片地址为空");
@@ -39,6 +67,9 @@ void BiliViewerModule::prepareImageForViewer(const QString &url) {
   if (!u.startsWith("http://") && !u.startsWith("https://") && !u.startsWith("file://") && !QFileInfo(u).isAbsolute()) {
     u = "https://" + u;
   }
+  if (m_pendingImageUrl == u) return;
+  const auto serial = ++m_imageRequestSerial;
+  m_pendingImageUrl.clear();
 
   // 本地文件直接交给查看器
   if (u.startsWith("file://")) {
@@ -70,22 +101,43 @@ void BiliViewerModule::prepareImageForViewer(const QString &url) {
     return;
   }
 
-  QPointer<BiliController> self(m_controller);
+  // The provider may already have downloaded the original through another view.
+  const auto originalSource = QStringLiteral("image://bili/original/") +
+                              QString::fromLatin1(QUrl::toPercentEncoding(u));
+  const auto originalData = BiliImageProvider::cachedImageData(originalSource);
+  if (!originalData.isEmpty() && saveViewerImage(path, originalData)) {
+    emit m_controller->commentImageReadyForViewer(path);
+    return;
+  }
+
+  m_pendingImageUrl = u;
+  QPointer<BiliViewerModule> self(this);
+  const QString previewPath = dir.absoluteFilePath(QString::fromLatin1(hash) + ".preview.png");
   m_controller->network()->downloadImage(
       qurl,
-      [self, path](const QByteArray &data) {
+      [self, path, previewPath, previewSource, previewSize, serial](const QByteArray &data) {
         if (!self) return;
-        QFile file(path);
-        if (!file.open(QIODevice::WriteOnly)) {
-          emit self->toastMessage("图片缓存失败");
-          return;
+        const bool saved = saveViewerImage(path, data);
+        if (self->m_imageRequestSerial != serial) return;
+        self->m_pendingImageUrl.clear();
+        if (saved) {
+          emit self->m_controller->commentImageReadyForViewer(path);
+        } else if (!saveViewerPreview(previewPath, previewSource, previewSize).isEmpty()) {
+          emit self->m_controller->commentImageReadyForViewer(previewPath);
+          emit self->m_controller->toastMessage("原图无法打开，已打开预览图");
+        } else {
+          emit self->m_controller->toastMessage("图片缓存失败或图片格式无效");
         }
-        file.write(data);
-        file.close();
-        emit self->commentImageReadyForViewer(path);
       },
-      [self](int, const QString &message) {
-        if (!self) return;
-        emit self->toastMessage("图片打开失败：" + message);
+      [self, previewPath, previewSource, previewSize, serial](int code, const QString &message) {
+        if (!self || self->m_imageRequestSerial != serial) return;
+        self->m_pendingImageUrl.clear();
+        if (code == QNetworkReply::OperationCanceledError) return;
+        if (!saveViewerPreview(previewPath, previewSource, previewSize).isEmpty()) {
+          emit self->m_controller->commentImageReadyForViewer(previewPath);
+          emit self->m_controller->toastMessage("原图加载失败，已打开预览图");
+        } else {
+          emit self->m_controller->toastMessage("图片打开失败：" + message);
+        }
       });
 }

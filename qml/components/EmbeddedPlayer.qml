@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
-import FFmpegPlayer 1.0
+import FFmpegPlayer 1.0 as FFmpegPlayer
 import ".."
 
 // Adapted from ffmpeg_mod/examples/Player.qml (2026-10-07).
@@ -36,17 +36,33 @@ Rectangle {
     property alias edgeProgressHeight: player.progressBarHeight
     readonly property bool swipeSeeking: gestureArea.pressed && gestureArea.gestureValid && gestureArea.dragMode === 1
     readonly property bool previewSeeking: swipeSeeking || seekMouseArea.pressed
-    readonly property real displayedPosition: previewSeeking ? seekPreviewPosition : player.position
+    property real initialPosition: 0
+    property real initialDuration: 0
+    readonly property real displayedPosition: previewSeeking ? seekPreviewPosition
+            : (!sessionActive ? initialPosition : resumePending ? resumePosition : player.position)
+    readonly property real displayedDuration: player.duration > 0 && sessionActive ? player.duration : initialDuration
     property bool osdVisible: true
     property bool hideOsdAfterPlaybackStarts: false
     readonly property bool controlPressed: gestureArea.pressed || seekMouseArea.pressed || resetZoomButton.pressed ||
             zoomInButton.pressed || zoomOutButton.pressed || closeButton.pressed ||
-            backwardButton.pressed || playButton.pressed || forwardButton.pressed ||
-            speedButton.pressed || subtitleButton.pressed
+            backwardButton.pressed || playButton.pressed || forwardButton.pressed
 
-    readonly property bool playing: player.playbackState === VideoPlayer.PlayingState
-    readonly property bool paused: player.playbackState === VideoPlayer.PausedState
+    readonly property bool playing: player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState
+    readonly property bool paused: player.playbackState === FFmpegPlayer.VideoPlayer.PausedState
     readonly property bool loading: player.loading || player.seeking
+    readonly property bool connecting: player.loading
+    readonly property bool seeking: player.seeking
+    // Optional properties are read individually so older host modules still load.
+    readonly property bool buffering: typeof player.buffering === "boolean" && player.buffering
+    readonly property real bufferProgress: typeof player.bufferProgress === "number" && isFinite(player.bufferProgress)
+            ? Math.max(0, Math.min(1, player.bufferProgress)) : -1
+    readonly property real downloadSpeed: typeof player.downloadSpeed === "number" && isFinite(player.downloadSpeed)
+            && player.downloadSpeed >= 0 ? player.downloadSpeed : -1
+    readonly property real bufferedPosition: typeof player.bufferedPosition === "number" && isFinite(player.bufferedPosition)
+            && player.bufferedPosition >= 0 ? player.bufferedPosition : -1
+    property bool preparingPlayback: false
+    readonly property bool waiting: preparingPlayback || (sessionActive && (loading || buffering))
+    readonly property real controlsHeight: controls.visible && osdVisible ? controls.height : 0
     readonly property real position: player.position
     readonly property real duration: player.duration
     property bool hasSubtitle: false
@@ -67,10 +83,11 @@ Rectangle {
         resumePending = resumePosition > 0
         sessionActive = true
         resetZoom()
-        player.open(videoUrl, audioUrl, {
+        var headers = /^https?:/i.test(String(videoUrl)) ? {
             "Referer": "https://www.bilibili.com/",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        })
+        } : ({})
+        player.open(videoUrl, audioUrl, headers)
         showOsdForPlayback(true)
     }
 
@@ -117,13 +134,14 @@ Rectangle {
         else
             Qt.callLater(restartOsdTimer)
     }
+    onWaitingChanged: restartOsdTimer()
     onVisibleChanged: if (!visible) stopAndReport()
     Component.onDestruction: stopAndReport()
 
     function restartOsdTimer() {
         osdHideTimer.stop()
-        if (osdVisible && !zoomMode && !controlPressed &&
-                player.playbackState === VideoPlayer.PlayingState)
+        if (osdVisible && !zoomMode && !controlPressed && !waiting &&
+                player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState)
             osdHideTimer.start()
     }
 
@@ -137,11 +155,11 @@ Rectangle {
         osdHideTimer.stop()
         hideOsdAfterPlaybackStarts = false
         osdVisible = true
-        if (player.playbackState === VideoPlayer.PlayingState)
+        if (player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState)
             restartOsdTimer()
         else
             hideOsdAfterPlaybackStarts = initiatedPlayback &&
-                    player.playbackState === VideoPlayer.LoadingState
+                    player.playbackState === FFmpegPlayer.VideoPlayer.LoadingState
     }
 
     function zoomIn() {
@@ -193,12 +211,14 @@ Rectangle {
         anchors.fill: parent
         clip: true
 
-        VideoPlayer {
+        FFmpegPlayer.VideoPlayer {
             id: player
             objectName: "embeddedVideoPlayer"
             subtitleSource: app.subtitleUrl
             subtitleFontFile: app.subtitleFontUrl
-            progressBarEnabled: app.edgeProgressEnabled && !app.zoomMode
+            // The edge bar is drawn by app.edgeProgressOverlay so it can show
+            // the buffered range independently from the played range.
+            progressBarEnabled: false
             progressBarPosition: app.previewSeeking ? app.seekPreviewPosition : -1
             anchors.fill: parent
             scale: Math.pow(2, app.zoomLevel)
@@ -210,21 +230,21 @@ Rectangle {
                 app.setOsdVisible(true)
             }
             onPlaybackStateChanged: {
-                if (app.resumePending && playbackState === VideoPlayer.PlayingState) {
+                if (app.resumePending && playbackState === FFmpegPlayer.VideoPlayer.PlayingState) {
                     app.resumePending = false
                     if (duration <= 0 || app.resumePosition < duration)
                         seek(app.resumePosition)
                 }
-                if (playbackState === VideoPlayer.PausedState)
+                if (playbackState === FFmpegPlayer.VideoPlayer.PausedState)
                     app.reportProgress(false)
 
-                if (player.loading || player.playbackState === VideoPlayer.StoppedState ||
-                        (player.playbackState !== VideoPlayer.PlayingState && player.boosted))
+                if (player.loading || player.playbackState === FFmpegPlayer.VideoPlayer.StoppedState ||
+                        (player.playbackState !== FFmpegPlayer.VideoPlayer.PlayingState && player.boosted))
                     gestureArea.cancelGesture()
-                if (app.hideOsdAfterPlaybackStarts && player.playbackState === VideoPlayer.PlayingState) {
+                if (app.hideOsdAfterPlaybackStarts && player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState) {
                     app.hideOsdAfterPlaybackStarts = false
                     app.restartOsdTimer()
-                } else if (app.hideOsdAfterPlaybackStarts && player.playbackState === VideoPlayer.StoppedState) {
+                } else if (app.hideOsdAfterPlaybackStarts && player.playbackState === FFmpegPlayer.VideoPlayer.StoppedState) {
                     app.hideOsdAfterPlaybackStarts = false
                 }
             }
@@ -254,11 +274,52 @@ Rectangle {
             asynchronous: true
         }
 
+        Item {
+            id: edgeProgressOverlay
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: Math.max(0, app.edgeProgressHeight)
+            visible: app.edgeProgressEnabled && !app.zoomMode && app.sessionActive &&
+                     app.duration > 0 && (app.playing || app.paused) && height > 0
+            z: 1
+
+            Rectangle {
+                anchors.fill: parent
+                color: app.edgeProgressBackgroundColor
+            }
+
+            Rectangle {
+                id: edgeBufferedProgress
+                anchors.verticalCenter: parent.verticalCenter
+                readonly property real startFraction: app.sessionActive && player.duration > 0 &&
+                        isFinite(player.duration) && isFinite(player.position)
+                        ? Math.max(0, Math.min(1, player.position / player.duration)) : 0
+                readonly property real endFraction: app.bufferedPosition >= 0 && player.duration > 0 &&
+                        isFinite(player.duration)
+                        ? Math.max(startFraction, Math.min(1, app.bufferedPosition / player.duration)) : startFraction
+                x: parent.width * startFraction
+                width: parent.width * (endFraction - startFraction)
+                height: parent.height
+                color: "#8d969f"
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: player.duration > 0
+                       ? parent.width * Math.max(0, Math.min(1, app.displayedPosition / player.duration))
+                       : 0
+                height: parent.height
+                color: app.edgeProgressColor
+            }
+        }
+
         MouseArea {
             id: gestureArea
             objectName: "gestureArea"
             anchors.fill: parent
-            enabled: player.enabled && !player.loading && !app.zoomMode
+            enabled: !app.zoomMode
             pressAndHoldInterval: 400
             property bool held: false
             property bool moved: false
@@ -306,9 +367,9 @@ Rectangle {
                         return
                     }
                     if (dragMode === 0) {
-                        if (dx > dy * 1.25 && player.duration > 0 &&
-                                (player.playbackState === VideoPlayer.PlayingState ||
-                                 player.playbackState === VideoPlayer.PausedState))
+                        if (dx > dy * 1.25 && !player.loading && player.duration > 0 &&
+                                (player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState ||
+                                 player.playbackState === FFmpegPlayer.VideoPlayer.PausedState))
                             dragMode = 1
                         else if (dy > dx * 1.25)
                             dragMode = 2
@@ -319,7 +380,7 @@ Rectangle {
             }
             onPressAndHold: {
                 if (app.holdToBoost && gestureValid && !moved &&
-                        player.playbackState === VideoPlayer.PlayingState) {
+                        player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState) {
                     held = true
                     player.beginBoost()
                 }
@@ -363,8 +424,8 @@ Rectangle {
         interval: 2000
         repeat: false
         onTriggered: {
-            if (!app.zoomMode && !app.controlPressed &&
-                    player.playbackState === VideoPlayer.PlayingState)
+            if (!app.zoomMode && !app.controlPressed && !app.waiting &&
+                    player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState)
                 app.osdVisible = false
         }
     }
@@ -404,10 +465,9 @@ Rectangle {
         anchors.top: parent.top
         anchors.leftMargin: 12 * app.uiScale
         anchors.topMargin: 6 * app.uiVerticalScale
-        visible: app.swipeSeeking || player.boosted
-        text: app.swipeSeeking
-                ? app.formatTime(app.seekPreviewPosition) + "/" + app.formatTime(player.duration)
-                : Number(player.playbackRate).toString() + "×"
+        // 保留 BiliPocket 当前的长按倍速提示样式。
+        visible: player.boosted
+        text: Number(player.playbackRate).toString() + "×"
         z: 4
         color: "white"
         font.family: Theme.fontFamily
@@ -416,10 +476,33 @@ Rectangle {
         styleColor: "#aa000000"
     }
 
-    Text {
+    Rectangle {
+        id: seekPreviewPill
+        anchors.top: parent.top
+        anchors.topMargin: 8 * app.uiVerticalScale
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: app.swipeSeeking
+        width: seekPreviewText.implicitWidth + 18 * app.uiScale
+        height: 24 * app.uiScale
+        radius: 12 * app.uiScale
+        color: "black"
+        opacity: 0.75
+        z: 4
+
+        Text {
+            id: seekPreviewText
+            anchors.centerIn: parent
+            color: "white"
+            font.family: Theme.fontFamily
+            font.pixelSize: 14 * app.uiScale
+            text: app.formatTime(app.seekPreviewPosition) + " / " + app.formatTime(player.duration)
+        }
+    }
+
+    Rectangle {
         id: errorLabel
         objectName: "errorLabel"
-        text: {
+        property string message: {
             var messages = []
             if (!player.loading && player.errorString.length)
                 messages.push(player.errorString)
@@ -427,30 +510,41 @@ Rectangle {
                 messages.push("字幕：" + player.subtitleErrorString)
             return messages.join("\n")
         }
-        textFormat: Text.PlainText
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: controls.top
-        anchors.bottomMargin: 10 * app.uiVerticalScale
-        width: parent.width * 0.9
-        visible: text.length > 0
+        anchors.bottomMargin: (player.boosted ? 38 : 10) * app.uiVerticalScale
+        width: Math.min(parent.width - 80 * app.uiScale, errorText.implicitWidth + 18 * app.uiScale)
+        height: Math.max(24 * app.uiVerticalScale, errorText.implicitHeight + 8 * app.uiVerticalScale)
+        visible: message.length > 0
         z: 4
-        color: "#ffd2d2"
-        wrapMode: Text.Wrap
-        horizontalAlignment: Text.AlignHCenter
-        font.family: Theme.fontFamily
-        font.pixelSize: 13 * app.uiScale
-        maximumLineCount: 3
-        elide: Text.ElideRight
-        style: Text.Outline
-        styleColor: "#dd000000"
+        radius: 12 * app.uiScale
+        color: "#333333"
+        opacity: 0.85
+
+        Text {
+            id: errorText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 9 * app.uiScale
+            anchors.rightMargin: 9 * app.uiScale
+            anchors.verticalCenter: parent.verticalCenter
+            text: errorLabel.message
+            textFormat: Text.PlainText
+            color: "white"
+            font.family: Theme.fontFamily
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 13 * app.uiScale
+        }
     }
 
     Column {
-        anchors.left: parent.left
+        id: zoomControls
+        anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: 16 * app.uiScale
-        anchors.topMargin: Math.max(25 * app.uiVerticalScale, gestureIndicator.y + gestureIndicator.height + 8 * app.uiVerticalScale)
-        spacing: 10 * app.uiVerticalScale
+        anchors.rightMargin: 16 * app.uiScale
+        anchors.topMargin: 10 * app.uiVerticalScale
+        spacing: 8 * app.uiVerticalScale
         z: 3
         opacity: app.osdVisible ? 1 : 0
         enabled: app.osdVisible
@@ -459,44 +553,40 @@ Rectangle {
         PlayerButton {
             id: resetZoomButton
             objectName: "resetZoomButton"
-            width: 21 * app.uiScale
-            height: 21 * app.uiScale
+            width: 28 * app.uiScale
+            height: 28 * app.uiScale
             onClicked: app.resetZoom()
             contentItem: Text {
                 text: "↺"
                 color: "#f4f6f8"
                 font.family: Theme.fontFamily
-                font.pixelSize: 16 * app.uiScale
+                font.pixelSize: 18 * app.uiScale
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
                 radius: 5 * app.uiScale
                 color: resetZoomButton.pressed ? "#dc263548" : "#a6101620"
-                border.width: 1
-                border.color: "#40ffffff"
             }
         }
 
         PlayerButton {
             id: zoomInButton
             objectName: "zoomInButton"
-            width: 21 * app.uiScale
-            height: 21 * app.uiScale
+            width: 28 * app.uiScale
+            height: 28 * app.uiScale
             onClicked: app.zoomIn()
             contentItem: Text {
                 text: "+"
                 color: "#f4f6f8"
                 font.family: Theme.fontFamily
-                font.pixelSize: 16 * app.uiScale
+                font.pixelSize: 18 * app.uiScale
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
                 radius: 5 * app.uiScale
                 color: zoomInButton.pressed ? "#dc263548" : "#a6101620"
-                border.width: 1
-                border.color: "#40ffffff"
             }
         }
 
@@ -504,53 +594,53 @@ Rectangle {
             id: zoomOutButton
             objectName: "zoomOutButton"
             visible: app.zoomMode && app.zoomLevel > 0
-            width: 21 * app.uiScale
-            height: 21 * app.uiScale
+            width: 28 * app.uiScale
+            height: 28 * app.uiScale
             onClicked: app.zoomOut()
             contentItem: Text {
                 text: "−"
                 color: "#f4f6f8"
                 font.family: Theme.fontFamily
-                font.pixelSize: 16 * app.uiScale
+                font.pixelSize: 18 * app.uiScale
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
                 radius: 5 * app.uiScale
                 color: zoomOutButton.pressed ? "#dc263548" : "#a6101620"
-                border.width: 1
-                border.color: "#40ffffff"
             }
         }
     }
 
-    PlayerButton {
-        id: closeButton
-        objectName: "closeButton"
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: 10 * app.uiVerticalScale
-        anchors.rightMargin: 10 * app.uiScale
-        width: 23 * app.uiScale
-        height: 23 * app.uiScale
+    Item {
+        id: closeOverlay
+        anchors.fill: parent
         z: 3
         opacity: app.osdVisible ? 1 : 0
         enabled: app.osdVisible
+        visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: 250 } }
-        onClicked: { app.stopAndReport(); app.closeRequested() }
-        contentItem: Text {
-            text: "×"
-            color: "#e8edf2"
-            font.family: Theme.fontFamily
-            font.pixelSize: 17 * app.uiScale
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: 5 * app.uiScale
-            color: closeButton.pressed ? "#dc263548" : "#a6101620"
-            border.width: 1
-            border.color: "#40ffffff"
+
+        PlayerButton {
+            id: closeButton
+            objectName: "closeButton"
+            x: 10 * app.uiScale
+            y: 10 * app.uiVerticalScale
+            width: 28 * app.uiScale
+            height: width
+            onClicked: { app.stopAndReport(); app.closeRequested() }
+            contentItem: Text {
+                text: "‹"
+                color: "#e8edf2"
+                font.family: Theme.fontFamily
+                font.pixelSize: 24 * app.uiScale
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 5 * app.uiScale
+                color: closeButton.pressed ? "#dc263548" : "#a6101620"
+            }
         }
     }
 
@@ -587,9 +677,7 @@ Rectangle {
                 height: 18 * app.uiVerticalScale
 
                 Text {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.fill: parent
                     text: app.resolvedTitle()
                     color: "#f4f6f8"
                     font.family: Theme.fontFamily
@@ -635,10 +723,28 @@ Rectangle {
                     }
 
                     Rectangle {
+                        id: bufferedTrack
+                        objectName: "bufferedTrack"
+                        anchors.verticalCenter: parent.verticalCenter
+                        // Keep the cache tied to the actual position during drag previews.
+                        readonly property real startFraction: app.sessionActive && player.duration > 0 &&
+                                isFinite(player.duration) && isFinite(player.position)
+                                ? Math.max(0, Math.min(1, player.position / player.duration)) : 0
+                        readonly property real endFraction: app.bufferedPosition >= 0 && player.duration > 0 &&
+                                isFinite(player.duration)
+                                ? Math.max(startFraction, Math.min(1, app.bufferedPosition / player.duration)) : startFraction
+                        x: parent.width * startFraction
+                        width: app.sessionActive ? parent.width * (endFraction - startFraction) : 0
+                        height: 3 * app.uiVerticalScale
+                        radius: 2 * app.uiScale
+                        color: "#c0dbe4ee"
+                    }
+
+                    Rectangle {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        width: player.duration > 0
-                               ? parent.width * Math.max(0, Math.min(1, app.displayedPosition / player.duration))
+                        width: app.displayedDuration > 0
+                               ? parent.width * Math.max(0, Math.min(1, app.displayedPosition / app.displayedDuration))
                                : 0
                         height: 3 * app.uiVerticalScale
                         radius: 2 * app.uiScale
@@ -651,8 +757,8 @@ Rectangle {
                         radius: width / 2
                         y: (parent.height - height) / 2
                         x: {
-                            var fraction = player.duration > 0
-                                    ? Math.max(0, Math.min(1, app.displayedPosition / player.duration))
+                            var fraction = app.displayedDuration > 0
+                                    ? Math.max(0, Math.min(1, app.displayedPosition / app.displayedDuration))
                                     : 0
                             return Math.max(0, Math.min(parent.width - width, fraction * parent.width - width / 2))
                         }
@@ -678,7 +784,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.max(36 * app.uiScale, implicitWidth)
-                    text: app.formatTime(player.duration)
+                    text: app.formatTime(app.displayedDuration)
                     color: "#e6eaf0"
                     font.pixelSize: 10 * app.uiScale
                     font.family: "monospace"
@@ -704,7 +810,7 @@ Rectangle {
                         contentItem: PlayerTransportIcon { direction: -1; iconSize: 20 * app.uiScale }
                         background: Rectangle {
                             radius: 5 * app.uiScale
-                            color: "transparent"
+                            color: backwardButton.pressed ? "#dc263548" : "transparent"
                         }
                     }
 
@@ -714,8 +820,8 @@ Rectangle {
                         width: 36 * app.uiScale
                         height: 32 * app.uiVerticalScale
                         onClicked: {
-                            var startsPlayback = player.playbackState === VideoPlayer.PausedState ||
-                                    player.playbackState === VideoPlayer.StoppedState
+                            var startsPlayback = player.playbackState === FFmpegPlayer.VideoPlayer.PausedState ||
+                                    player.playbackState === FFmpegPlayer.VideoPlayer.StoppedState
                             app.requestTogglePlayback()
                             app.showOsdForPlayback(startsPlayback)
                         }
@@ -725,7 +831,7 @@ Rectangle {
                         }
                         background: Rectangle {
                             radius: 5 * app.uiScale
-                            color: "transparent"
+                            color: playButton.pressed ? "#dc263548" : "transparent"
                         }
                     }
 
@@ -737,7 +843,7 @@ Rectangle {
                         contentItem: PlayerTransportIcon { direction: 1; iconSize: 20 * app.uiScale }
                         background: Rectangle {
                             radius: 5 * app.uiScale
-                            color: "transparent"
+                            color: forwardButton.pressed ? "#dc263548" : "transparent"
                         }
                     }
                 }
@@ -749,10 +855,13 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 48 * app.uiScale
                     height: 28 * app.uiVerticalScale
-                    enabled: app.subtitleUrl.toString().length > 0
-                    checked: app.subtitlesEnabled
-                    onClicked: app.subtitlesEnabled = !app.subtitlesEnabled
+                    checked: app.hasSubtitle && app.subtitlesEnabled
+                    enabled: app.hasSubtitle
                     Accessible.name: checked ? "关闭字幕" : "开启字幕"
+                    onClicked: {
+                        app.subtitlesEnabled = !app.subtitlesEnabled
+                        app.restartOsdTimer()
+                    }
                     contentItem: Text {
                         text: "字幕"
                         color: !subtitleButton.enabled ? "#777f89" : subtitleButton.checked ? "#39a9ff" : "#edf1f5"
@@ -761,10 +870,7 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    background: Rectangle {
-                        radius: 4 * app.uiScale
-                        color: "transparent"
-                    }
+                    background: Rectangle { radius: 4 * app.uiScale; color: "transparent" }
                 }
 
                 PlayerButton {
@@ -784,19 +890,17 @@ Rectangle {
                             }
                         }
                         player.playbackRate = rates[(index + 1) % rates.length]
+                        app.restartOsdTimer()
                     }
                     contentItem: Text {
-                        text: (player.playbackRate % 1 ? Number(player.playbackRate).toString() : Number(player.playbackRate).toFixed(0)) + "×"
-                        color: "#edf1f5"
+                        text: Number(player.playbackRate).toString() + "×"
+                        color: player.playbackRate !== 1.0 ? "#39a9ff" : "#edf1f5"
                         font.family: Theme.fontFamily
                         font.pixelSize: 12 * app.uiScale
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    background: Rectangle {
-                        radius: 4 * app.uiScale
-                        color: "transparent"
-                    }
+                    background: Rectangle { radius: 4 * app.uiScale; color: "transparent" }
                 }
             }
         }

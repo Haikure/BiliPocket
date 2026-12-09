@@ -15,6 +15,10 @@ Rectangle {
 
     property var controller: null
     property int playQuality: 16
+    property var localMedia: ({})
+    readonly property bool localMode: !!localMedia.url
+    property bool localAutoStarted: false
+    readonly property string mediaTitle: localMode ? (localMedia.title || "本地媒体") : (controller ? controller.videoTitle : "")
     signal backClicked()
 
     property bool controlsVisible: true
@@ -26,6 +30,24 @@ Rectangle {
     readonly property bool embeddedMode: !!controller && controller.useEmbeddedPlayer && !externalFallback
     readonly property var embeddedPlayer: embeddedLoader.item
     readonly property bool embeddedBusy: preparingEmbedded || (!!embeddedPlayer && embeddedPlayer.loading)
+    readonly property string loadingStage: {
+        if (!visible || playbackError.length) return ""
+        if (launchRequested) return "address"
+        if (preparingEmbedded) return "preparing"
+        if (!embeddedMode || !embeddedPlayer || !embeddedPlayer.sessionActive) return ""
+        if (embeddedPlayer.seeking) return "seeking"
+        if (embeddedPlayer.connecting) return "connecting"
+        if (embeddedPlayer.buffering) return "buffering"
+        return ""
+    }
+    readonly property bool loadingActive: loadingStage.length > 0
+
+    onLoadingActiveChanged: restartControlsTimer()
+
+    function restartControlsTimer() {
+        hideControlsTimer.stop()
+        if (visible && controlsVisible && !loadingActive) hideControlsTimer.start()
+    }
 
     function formatTime(value) {
         var seconds = Math.max(0, Math.floor(value || 0))
@@ -35,16 +57,23 @@ Rectangle {
     }
 
     function startSelection() {
-        launchRequested = false
         if (!controller) return
         if (embeddedMode) {
             if (!embeddedPlayer) return
             preparingEmbedded = true
+            launchRequested = false
             controller.playback.prepareEmbeddedPlayback()
         } else {
             controller.playback.launchExternalPlayerCurrentSelection()
             playbackStarted = true
+            launchRequested = false
         }
+    }
+
+    function autoPlayLocal() {
+        if (!localMode || localAutoStarted || !visible || (embeddedMode && !embeddedPlayer)) return
+        localAutoStarted = true
+        requestPlayback()
     }
 
     function requestPlayback() {
@@ -52,29 +81,48 @@ Rectangle {
         if (embeddedMode && embeddedPlayer && embeddedPlayer.sessionActive
                 && (embeddedPlayer.playing || embeddedPlayer.paused)) {
             embeddedPlayer.togglePlayback()
-            hideControlsTimer.restart()
+            restartControlsTimer()
             return
         }
-        if (controller.isLoading || launchRequested || embeddedBusy) return
+        if ((!localMode && controller.isLoading) || launchRequested || embeddedBusy) return
         if (controller.playback.externalPlayerRunning()) {
             controller.toastMessage("播放器已在运行，请先关闭当前窗口")
             return
         }
         if (embeddedMode && !embeddedPlayer) return
         playbackError = ""
+        if (localMode) {
+            var media = controller.playback.localMediaSource(localMedia.path)
+            if (!media.url) {
+                playbackError = "本地文件不可用，可能已移动或删除"
+                return
+            }
+            if (embeddedMode) {
+                controller.playback.cancelEmbeddedPlayback()
+                embeddedPlayer.openSelection(media.url, "", media.subtitleUrl || "", 0)
+            } else {
+                playbackStarted = controller.playback.launchLocalFile(media.path, mediaTitle)
+                if (!playbackStarted) playbackError = "本地播放器启动失败"
+            }
+            restartControlsTimer()
+            playPauseIcon.refresh()
+            return
+        }
         launchRequested = true
         if (controller.playUrl && controller.playUrl.length > 0 && controller.playQuality === playQuality)
             startSelection()
         else
             controller.playback.fetchPlayUrl(playQuality)
         if (!controller.isLoading) launchRequested = false
-        hideControlsTimer.restart()
+        restartControlsTimer()
         playPauseIcon.refresh()
     }
 
     function stopPlayback() {
         launchRequested = false
         preparingEmbedded = false
+        playbackStarted = false
+        hideControlsTimer.stop()
         if (embeddedPlayer) embeddedPlayer.stopAndReport()
         if (controller) controller.playback.cancelEmbeddedPlayback()
     }
@@ -87,12 +135,12 @@ Rectangle {
     Connections {
         target: controller
         function onPlaybackReady(url) {
-            if (!launchRequested || !url || url.length === 0 || !controller) return
+            if (localMode || !launchRequested || !url || url.length === 0 || !controller) return
             startSelection()
         }
         function onIsLoadingChanged() {
             // Failed or cancelled URL requests must allow another attempt.
-            if (controller && !controller.isLoading && launchRequested) {
+            if (!localMode && controller && !controller.isLoading && launchRequested) {
                 Qt.callLater(function() {
                     if (controller && !controller.isLoading) launchRequested = false
                 })
@@ -103,11 +151,12 @@ Rectangle {
     Connections {
         target: controller ? controller.playback : null
         function onEmbeddedPlaybackReady(videoUrl, audioUrl, subtitleUrl, startSeconds) {
-            if (!preparingEmbedded || !embeddedMode || !embeddedPlayer) return
-            preparingEmbedded = false
+            if (localMode || !preparingEmbedded || !embeddedMode || !embeddedPlayer) return
             embeddedPlayer.openSelection(videoUrl, audioUrl, subtitleUrl, startSeconds)
+            preparingEmbedded = false
         }
         function onEmbeddedPlaybackFailed(message) {
+            if (localMode) return
             preparingEmbedded = false
             playbackError = message
             controlsVisible = true
@@ -129,13 +178,13 @@ Rectangle {
             if (controller) controller.toastMessage("字幕加载失败：" + message)
         }
         function onProgressReport(position, duration, finished) {
-            if (controller) controller.playback.reportEmbeddedProgress(position, duration, finished)
+            if (!localMode && controller) controller.playback.reportEmbeddedProgress(position, duration, finished)
         }
         function onPlayingChanged() {
             playPauseIcon.refresh()
             if (embeddedPlayer && embeddedPlayer.playing) {
                 playbackStarted = true
-                hideControlsTimer.restart()
+                restartControlsTimer()
             }
             else controlsVisible = true
         }
@@ -152,13 +201,13 @@ Rectangle {
 
         Image {
             anchors.fill: parent
-            source: controller && controller.videoPic
+            source: !localMode && controller && controller.videoPic
                     ? "image://bili/size/640x320/" + encodeURIComponent(controller.videoPic)
                     : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             opacity: 1
-            visible: controller && controller.videoPic && controller.videoPic.length > 0
+            visible: !localMode && controller && controller.videoPic && controller.videoPic.length > 0
                      && !embeddedPlayer
         }
 
@@ -168,14 +217,22 @@ Rectangle {
             active: playerPage.embeddedMode
             source: active ? "../components/EmbeddedPlayer.qml" : ""
             onLoaded: {
+                item.initialPosition = Qt.binding(function() {
+                    return !playerPage.localMode && controller ? Math.max(0, controller.playbackProgressSeconds) : 0
+                })
+                item.initialDuration = Qt.binding(function() {
+                    return !playerPage.localMode && controller ? Math.max(0, controller.videoDurationSeconds) : 0
+                })
+                item.preparingPlayback = Qt.binding(function() { return playerPage.launchRequested || playerPage.preparingEmbedded })
                 item.displayTitle = Qt.binding(function() {
-                    return controller ? controller.videoTitle : ""
+                    return playerPage.mediaTitle
                 })
                 item.coverSource = Qt.binding(function() {
-                    return controller && controller.videoPic
+                    return !playerPage.localMode && controller && controller.videoPic
                             ? "image://bili/size/640x320/" + encodeURIComponent(controller.videoPic) : ""
                 })
                 item.showCover = Qt.binding(function() { return !playerPage.playbackStarted })
+                Qt.callLater(playerPage.autoPlayLocal)
             }
             onStatusChanged: {
                 if (status === Loader.Error) {
@@ -257,7 +314,7 @@ Rectangle {
         onClicked: {
             controlsVisible = !controlsVisible;
             playPauseIcon.refresh(); // 重新核对播放器状态，更新暂停/播放图标
-            if (controlsVisible) hideControlsTimer.restart();
+            if (controlsVisible) restartControlsTimer();
         }
     }
 
@@ -328,7 +385,7 @@ Rectangle {
             }
 
             Text {
-                text: controller ? controller.videoTitle : ""
+                text: playerPage.mediaTitle
                 color: "#FFFFFF"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.s * 13
@@ -468,7 +525,7 @@ Rectangle {
                             } else {
                                 embeddedPlayer.seekTo(embeddedPlayer.position + (index === 0 ? -10 : 10))
                             }
-                            hideControlsTimer.restart()
+                            restartControlsTimer()
                         }
                     }
                 }
@@ -494,9 +551,9 @@ Rectangle {
         onPositionChanged: if (pressed) updatePreview(mouse.x)
         onReleased: {
             embeddedPlayer.seekTo(preview * embeddedPlayer.duration)
-            hideControlsTimer.restart()
+            restartControlsTimer()
         }
-        onCanceled: hideControlsTimer.restart()
+        onCanceled: restartControlsTimer()
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
@@ -516,31 +573,34 @@ Rectangle {
     // ══════════════════════════════════════════
     //  Loading 指示器
     // ══════════════════════════════════════════
-    Rectangle {
-        anchors.centerIn: parent
+    Components.PlayerLoadingIndicator {
+        id: loadingIndicator
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: ((embeddedPlayer ? playerPage.height - embeddedPlayer.controlsHeight
+                            : controlsVisible ? bottomBar.y - topBar.height : playerPage.height) - height) / 2
+           + (!embeddedPlayer && controlsVisible ? topBar.height : 0)
         z: 50
-        visible: launchRequested && !!controller && controller.isLoading
-        width: Math.min(parent.width - Theme.s * 24, loadingLabel.implicitWidth + Theme.s * 20)
-        height: Theme.sv * 28
-        radius: Theme.s * 5
-        color: "#b3101620"
-        Text {
-            id: loadingLabel
-            anchors.centerIn: parent
-            width: parent.width - Theme.s * 20
-            text: "获取播放地址…  取消"
-            color: "#e6eaf0"
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontMedium
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-        }
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {
-                stopPlayback()
-                if (controller) controller.cancelAll()
+        active: playerPage.loadingActive
+        message: {
+            switch (playerPage.loadingStage) {
+            case "address": return "获取播放地址…"
+            case "preparing": return "准备播放…"
+            case "seeking": return "正在定位…"
+            case "connecting": return "正在连接…"
+            case "buffering": return "正在缓冲…"
+            default: return ""
             }
+        }
+        progress: (playerPage.loadingStage === "seeking" || playerPage.loadingStage === "buffering") && embeddedPlayer
+                  ? embeddedPlayer.bufferProgress : -1
+        downloadSpeed: (playerPage.loadingStage === "seeking" || playerPage.loadingStage === "buffering") && embeddedPlayer
+                       ? embeddedPlayer.downloadSpeed : -1
+        cancelEnabled: playerPage.loadingStage === "address"
+        fontFamily: Theme.fontFamily
+        uiScale: Theme.s
+        onCancelRequested: {
+            stopPlayback()
+            if (controller) controller.cancelAll()
         }
     }
 
@@ -551,20 +611,21 @@ Rectangle {
         id: hideControlsTimer
         interval: 3500
         onTriggered: {
-            if (!playbackError.length && (!embeddedMode || (embeddedPlayer && embeddedPlayer.playing)))
+            if (!loadingActive && !playbackError.length && (!embeddedMode || (embeddedPlayer && embeddedPlayer.playing)))
                 controlsVisible = false
         }
     }
 
 
     Component.onCompleted: {
-        hideControlsTimer.start();
-        if (controller) controller.video.reportCurrentVideoAsRecentViewIfNeeded();
+        restartControlsTimer();
+        if (localMode) Qt.callLater(autoPlayLocal)
+        else if (controller) controller.video.reportCurrentVideoAsRecentViewIfNeeded();
     }
 
     Component.onDestruction: {
         stopPlayback();
-        if (controller) controller.playback.cleanupTempSubtitle();
+        if (!localMode && controller) controller.playback.cleanupTempSubtitle();
     }
 
     onVisibleChanged: if (!visible) stopPlayback()

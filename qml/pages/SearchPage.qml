@@ -14,6 +14,7 @@ Rectangle {
     property var rootRef: null
 
     signal backClicked()
+    signal homeRequested()
     signal videoSelected(string bvid)
 
     // 虚拟键盘弹层
@@ -81,7 +82,7 @@ Rectangle {
             // ── 搜索输入框 ──
             Rectangle {
                 id: searchInputBox
-                width: parent.width - Theme.s * 36 - Theme.s * 52 - Theme.s * 18
+                width: parent.width - Theme.s * 36 - Theme.s * 52 - Theme.s * 32 - Theme.s * 18
                 height: Theme.s * 30
                 radius: Theme.s * 15
                 anchors.verticalCenter: parent.verticalCenter
@@ -211,6 +212,14 @@ Rectangle {
                     onClicked: doSearch()
                 }
             }
+        }
+
+        Components.HomeButton {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.s * 6
+            anchors.verticalCenter: parent.verticalCenter
+            height: Theme.s * 36
+            onClicked: searchPage.homeRequested()
         }
 
         // 底部分隔线

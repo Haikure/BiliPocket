@@ -41,6 +41,7 @@ Rectangle {
     property real mainCommentContentY: 0
     property var selectedComment: null
     property bool imageFullscreenVisible: false
+    property bool imageOpenPending: false
     property string fullscreenImageUrl: ""
     property bool autoLoadingComments: false
     property bool autoLoadingReplies: false
@@ -51,6 +52,7 @@ Rectangle {
     property bool commentImagesDeferred: false
     property bool commentLoadingMaskVisible: false
     signal backClicked()
+    signal homeRequested()
 
     function deferCommentImages() {
         commentImageResumeTimer.stop()
@@ -261,11 +263,11 @@ Rectangle {
     }
 
     function commentImageSource(url) {
-        return ImageUrl.originalImageSource(url)
+        return ImageUrl.prioritizedSource(ImageUrl.originalImageSource(url), true)
     }
 
-    function commentThumbSource(url) {
-        return ImageUrl.rawImageSource(url)
+    function commentThumbSource(url, priority) {
+        return ImageUrl.prioritizedSource(ImageUrl.rawImageSource(url), priority !== false)
     }
 
     // 圆形裁剪由 image provider 的 round/ 前缀完成，无需 OpacityMask
@@ -316,7 +318,9 @@ Rectangle {
         if (controller) controller.toastMessage("正在打开图片...")
         // 系统 FileManagerImageViewer 只能打开本地文件；让 C++ 先下载到 /tmp 后发回本地路径。
         if (controller && typeof imageViewer !== "undefined" && imageViewer) {
-            controller.viewer.prepareImageForViewer(url)
+            imageOpenPending = true
+            controller.viewer.prepareImageForViewer(ImageUrl.originalUrl(url), commentThumbSource(url),
+                                                     Qt.size(_commentPictureWidth * 2, _commentPictureHeight * 2))
             return
         }
         // 兜底：宿主未注入 imageViewer 时使用旧预览。
@@ -429,6 +433,13 @@ Rectangle {
         height: Theme.s * 28
         z: 20
 
+        Components.HomeButton {
+            id: homeButton
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.s * 4
+            onClicked: commentsPage.homeRequested()
+        }
+
         Rectangle {
             id: backButton
             width: Theme.s * 20
@@ -487,8 +498,8 @@ Rectangle {
 
         Rectangle {
             id: headerCountChip
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.s * 8
+            anchors.right: homeButton.left
+            anchors.rightMargin: Theme.s * 6
             anchors.top: parent.top
             anchors.topMargin: Theme.s * 6
             width: headerCountText.implicitWidth + 12
@@ -570,16 +581,33 @@ Rectangle {
 
         delegate: Rectangle {
             id: commentDelegate
+            property bool imagesInViewport: false
             property bool pinned: (typeof isTop !== "undefined" && !!isTop)
                                   || (typeof is_top !== "undefined" && !!is_top)
                                   || (!!model && !!model.isTop)
                                   || (!!model && !!model.is_top)
             property bool maybeHasPicture: !!(model.pictures && model.pictures.length > 0)
-            property string cachedAvatarSource: model.avatar ? commentsPage.avatarImageSource(model.avatar) : ""
+            property string cachedAvatarSource: model.avatar
+                ? ImageUrl.prioritizedSource(commentsPage.avatarImageSource(model.avatar), imagesInViewport) : ""
             property bool bodyExpanded: false
             property string cachedPictureUrl: commentsPage.firstPicture(model.pictures)
-            property string cachedPictureSource: cachedPictureUrl ? commentsPage.commentThumbSource(cachedPictureUrl) : ""
+            property string cachedPictureSource: cachedPictureUrl
+                ? commentsPage.commentThumbSource(cachedPictureUrl, imagesInViewport) : ""
             property bool liked: !!model.liked
+
+            function updateImagePriority() {
+                imagesInViewport = y + height >= commentList.contentY && y <= commentList.contentY + commentList.height
+            }
+            Component.onCompleted: updateImagePriority()
+            onYChanged: updateImagePriority()
+            onHeightChanged: updateImagePriority()
+            Connections {
+                target: commentList
+                function onMovementEnded() { commentDelegate.updateImagePriority() }
+                function onContentYChanged() {
+                    if (!commentList.moving) commentDelegate.updateImagePriority()
+                }
+            }
 
             width: commentList.width
             height: realContentLoader.item ? realContentLoader.item.height + Theme.s * 7 : Theme.s * 69
@@ -1690,6 +1718,8 @@ Rectangle {
         target: controller
         ignoreUnknownSignals: true
         function onCommentImageReadyForViewer(localPath) {
+            if (!commentsPage.visible || !commentsPage.imageOpenPending) return
+            commentsPage.imageOpenPending = false
             commentsPage.openSystemImageViewer(localPath)
         }
     }
@@ -1701,6 +1731,8 @@ Rectangle {
     onVisibleChanged: {
         if (visible) {
             queueInitialCommentsIfNeeded()
+        } else {
+            imageOpenPending = false
         }
     }
 }

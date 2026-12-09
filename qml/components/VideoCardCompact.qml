@@ -42,7 +42,7 @@ Item {
     signal clicked()
 
     function normalizedCoverSource(url) {
-        return ImageUrl.sizedProviderSource(url, 320, 170)
+        return ImageUrl.prioritizedSource(ImageUrl.sizedProviderSource(url, 320, 170), isNearViewport())
     }
 
     function isNearViewport() {
@@ -80,6 +80,7 @@ Item {
         if (_pooled) return
         var next = preferOffscreenPlaceholder && !placeholder && !isNearViewport()
         if (offscreenPlaceholderActive !== next) offscreenPlaceholderActive = next
+        scheduleCoverLoad()
     }
 
     Component.onCompleted: {
@@ -110,7 +111,7 @@ Item {
 
     // 也监听 contentX/Y：恢复滚动位置等程序化跳转不会发 movementEnded
     Connections {
-        target: (card.preferOffscreenPlaceholder && card.ListView.view) ? card.ListView.view : null
+        target: card.ListView.view
         function onMovementEnded() { card.updateOffscreenPlaceholder() }
         function onFlickEnded() { card.updateOffscreenPlaceholder() }
         function onContentXChanged() { if (target && !target.moving) card.updateOffscreenPlaceholder() }
