@@ -200,11 +200,56 @@ Rectangle {
         pageStack = newStack; // Assign the new array
         lastPage = currentPage;
         applyPageProps(page, props || {})
-        _animating = true;
-        currentPage = page;
-        pruneReportedDetailSessions()
-        syncDetailCacheWithPageStack()
-        pageTransition.restart();
+        beginPageSwitch(page, false, function() {
+            currentPage = page;
+            pruneReportedDetailSessions()
+            syncDetailCacheWithPageStack()
+        })
+    }
+
+    // ── 预加载后再切页：目标 Loader Ready 之前保持旧页可见，避免异步创建期间黑屏 ──
+    property string pendingPage: ""
+    property var _pendingSwitch: null
+
+    function loaderFor(page) {
+        var kids = pageContainer.children
+        for (var i = 0; i < kids.length; ++i) {
+            if (kids[i].pageName === page) return kids[i]
+        }
+        return null
+    }
+
+    function beginPageSwitch(page, back, commit) {
+        _animating = true
+        _pendingSwitch = { commit: commit, back: back }
+        pendingPage = page   // 触发目标 Loader active，开始异步创建
+        var l = loaderFor(page)
+        if (!l || l.status === Loader.Ready || l.status === Loader.Error) {
+            finishPageSwitch()
+            return
+        }
+        pendingSwitchTimer.restart()
+    }
+
+    function finishPageSwitch() {
+        var sw = _pendingSwitch
+        if (!sw) return
+        _pendingSwitch = null
+        pendingSwitchTimer.stop()
+        sw.commit()
+        pendingPage = ""
+        if (sw.back) pageTransitionBack.restart()
+        else pageTransition.restart()
+    }
+
+    Timer {
+        id: pendingSwitchTimer
+        interval: 600   // 兜底：加载过慢或失败也强制切换
+        repeat: false
+        onTriggered: {
+            console.log("[navigate] preload timeout, page=", root.pendingPage)
+            root.finishPageSwitch()
+        }
     }
 
     function playDownloadedMedia(task) {
@@ -387,7 +432,9 @@ Rectangle {
             id: searchLoader
             // 仅在“搜索页自身”或“从搜索页进入的下级页面(栈内仍包含 search)”时保持实例
             // 这样只有在真正退出搜索页（search 出栈）时才会销毁 SearchPage
-            active: currentPage === "search" || root.stackContains("search")
+            property string pageName: "search"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "search" || root.pendingPage === "search" || root.stackContains("search")
             visible: currentPage === "search"
             enabled: visible
             anchors.fill: parent
@@ -420,7 +467,9 @@ Rectangle {
             id: detailLoader
             // 仅在“详情页自身”或“从详情页进入的下级页面(栈内仍包含detail)”时保持实例
             // 这样只有在从详情页返回(goBack 导致 detail 出栈)时才会销毁
-            active: currentPage === "detail" || root.stackContains("detail")
+            property string pageName: "detail"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "detail" || root.pendingPage === "detail" || root.stackContains("detail")
             visible: currentPage === "detail"
             enabled: visible
             anchors.fill: parent
@@ -452,7 +501,9 @@ Rectangle {
         }
 
         Loader {
-            active: currentPage === "player"
+            property string pageName: "player"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "player" || root.pendingPage === "player"
             visible: currentPage === "player"
             enabled: visible
             anchors.fill: parent
@@ -468,7 +519,9 @@ Rectangle {
 
         Loader {
             asynchronous: true
-            active: currentPage === "comments" || root.stackContains("comments")
+            property string pageName: "comments"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "comments" || root.pendingPage === "comments" || root.stackContains("comments")
             visible: currentPage === "comments"
             enabled: visible
             anchors.fill: parent
@@ -490,7 +543,9 @@ Rectangle {
             asynchronous: true
             id: rankingLoader
             // 在排行榜页或从排行榜进入详情页时保持实例
-            active: currentPage === "ranking" || root.stackContains("ranking")
+            property string pageName: "ranking"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "ranking" || root.pendingPage === "ranking" || root.stackContains("ranking")
             visible: currentPage === "ranking"
             enabled: visible
             anchors.fill: parent
@@ -516,7 +571,9 @@ Rectangle {
         Loader {
             asynchronous: true
             id: dynamicLoader
-            active: currentPage === "dynamic" || root.stackContains("dynamic")
+            property string pageName: "dynamic"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "dynamic" || root.pendingPage === "dynamic" || root.stackContains("dynamic")
             visible: currentPage === "dynamic"
             enabled: visible
             anchors.fill: parent
@@ -550,7 +607,9 @@ Rectangle {
         Loader {
             asynchronous: true
             id: dynamicDetailLoader
-            active: currentPage === "dynamicDetail" || root.stackContains("dynamicDetail")
+            property string pageName: "dynamicDetail"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "dynamicDetail" || root.pendingPage === "dynamicDetail" || root.stackContains("dynamicDetail")
             visible: currentPage === "dynamicDetail"
             enabled: visible
             anchors.fill: parent
@@ -581,7 +640,9 @@ Rectangle {
 
         Loader {
             asynchronous: true
-            active: currentPage === "downloads" || root.stackContains("downloads")
+            property string pageName: "downloads"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "downloads" || root.pendingPage === "downloads" || root.stackContains("downloads")
             visible: currentPage === "downloads"
             enabled: visible
             anchors.fill: parent
@@ -609,7 +670,9 @@ Rectangle {
         Loader {
             asynchronous: true
             // 仅在用户页或从用户页进入详情时保持实例
-            active: currentPage === "user" || root.stackContains("user")
+            property string pageName: "user"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "user" || root.pendingPage === "user" || root.stackContains("user")
             visible: currentPage === "user"
             enabled: visible
             anchors.fill: parent
@@ -632,7 +695,9 @@ Rectangle {
 
         Loader {
             asynchronous: true
-            active: currentPage === "watchLater" || root.stackContains("watchLater")
+            property string pageName: "watchLater"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "watchLater" || root.pendingPage === "watchLater" || root.stackContains("watchLater")
             visible: currentPage === "watchLater"
             enabled: visible
             anchors.fill: parent
@@ -654,7 +719,9 @@ Rectangle {
 
         Loader {
             asynchronous: true
-            active: currentPage === "up" || root.stackContains("up")
+            property string pageName: "up"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "up" || root.pendingPage === "up" || root.stackContains("up")
             visible: currentPage === "up"
             enabled: visible
             anchors.fill: parent
@@ -684,7 +751,9 @@ Rectangle {
         Loader {
             asynchronous: true
             id: seasonPageLoader
-            active: currentPage === "season" || root.stackContains("season")
+            property string pageName: "season"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "season" || root.pendingPage === "season" || root.stackContains("season")
             visible: currentPage === "season"
             enabled: visible
             anchors.fill: parent
