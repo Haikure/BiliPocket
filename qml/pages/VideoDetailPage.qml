@@ -18,6 +18,8 @@ Rectangle {
     property int detailSessionId: 0
     property bool fullTitleVisible: false
     property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
+    property bool _heroImagesReady: false
     property bool fullPartTitleVisible: false
     property string fullPartTitleText: ""
     property bool relatedExpanded: false
@@ -132,6 +134,7 @@ Rectangle {
     property int skeletonPaintToken: 0
 
     onBvidChanged: {
+        _heroImagesReady = _completed && visible && !pageTransitionActive
         captureLoadedDetailSnapshot()
         skeletonPaintToken += 1
         savedPartListX = (rootRef && bvid && rootRef.detailPartListXCache && rootRef.detailPartListXCache[bvid] !== undefined)
@@ -156,8 +159,8 @@ Rectangle {
     property bool subtitlePickerVisible: false
     property bool coinPickerVisible: false
     property bool coinSelectLike: false
-    readonly property bool heroImagesActive: visible
-    readonly property bool relatedImagesActive: visible && relatedExpanded && !relatedImagesDeferred && relatedSectionNearViewport
+    readonly property bool heroImagesActive: visible && _heroImagesReady
+    readonly property bool relatedImagesActive: heroImagesActive && relatedExpanded && !relatedImagesDeferred && relatedSectionNearViewport
     readonly property bool detailContentReady: controller && controller.videoBvid === detailPage.bvid && controller.videoTitle.length > 0
 
     onRelatedExpandedChanged: {
@@ -2407,8 +2410,14 @@ Rectangle {
     // ═══════════════════════════════════════════════════════════
     property double _lastRefreshMs: 0
     property string _pendingRefreshBvid: ""
-    property bool _enterAnimationDone: false
     property bool _refreshDispatchQueued: false
+
+    onPageTransitionActiveChanged: {
+        if (!pageTransitionActive) {
+            if (_completed && visible) _heroImagesReady = true
+            schedulePendingRefresh()
+        }
+    }
 
     function schedulePendingRefresh() {
         if (_refreshDispatchQueued) return
@@ -2435,7 +2444,7 @@ Rectangle {
             _pendingRefreshBvid = ""
             return
         }
-        if (!visible || !_enterAnimationDone) return
+        if (!_completed || !visible || pageTransitionActive) return
         var requestBvid = _pendingRefreshBvid
         _pendingRefreshBvid = ""
         controller.video.fetchVideoDetail(requestBvid)
@@ -2448,13 +2457,14 @@ Rectangle {
         if (!force && !hasPendingRefresh && (nowMs - _lastRefreshMs) < 400) return;
         _lastRefreshMs = nowMs;
         _pendingRefreshBvid = bvid;
-        if (visible && _enterAnimationDone) {
+        if (visible && !pageTransitionActive) {
             schedulePendingRefresh()
         }
     }
 
     Component.onCompleted: {
         _completed = true
+        _heroImagesReady = visible && !pageTransitionActive
         skeletonPaintToken += 1
 
         if (rootRef && rootRef.playQualitySelected > 0) {
@@ -2462,18 +2472,18 @@ Rectangle {
         }
         updateQualities()
 
-        _enterAnimationDone = false
         if (controller && bvid.length > 0 && !detailContentReady) {
             if (!restoreCachedDetailIfAvailable()) {
                 refreshDetail(true)
             }
         }
 
-        enterAnimation.restart()
+        schedulePendingRefresh()
     }
 
     onVisibleChanged: {
         if (visible) {
+            if (_completed && !pageTransitionActive) _heroImagesReady = true
             restorePartListPosition()
 
             if (controller) {
@@ -2481,16 +2491,15 @@ Rectangle {
             }
             if (_completed && controller && controller.videoBvid !== detailPage.bvid) {
                 skeletonPaintToken += 1
-                _enterAnimationDone = false
-                enterAnimation.restart()
                 if (!restoreCachedDetailIfAvailable()) {
                     _needRestorePartAfterRefresh = true
                     refreshDetail(false)
                 }
-            } else if (_completed && _pendingRefreshBvid.length > 0 && _enterAnimationDone) {
+            } else if (_completed && _pendingRefreshBvid.length > 0) {
                 schedulePendingRefresh()
             }
         } else {
+            _heroImagesReady = false
             if (videoPartList) savedPartListX = videoPartList.contentX
             if (controller) savedPartCid = controller.videoCid || 0
             captureLoadedDetailSnapshot()
@@ -2553,29 +2562,4 @@ Rectangle {
         function onSelectedSubtitleChanged() { detailPage.captureLoadedDetailSnapshot(); }
     }
 
-    ParallelAnimation {
-        id: enterAnimation
-        onFinished: {
-            detailPage._enterAnimationDone = true
-            detailPage.schedulePendingRefresh()
-        }
-
-        NumberAnimation {
-            target: mainColumn
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: 350
-            easing.type: Easing.OutCubic
-        }
-
-        NumberAnimation {
-            target: topBar
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: 400
-            easing.type: Easing.OutCubic
-        }
-    }
 }

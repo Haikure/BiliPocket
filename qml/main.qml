@@ -783,11 +783,11 @@ Rectangle {
     Components.ErrorOverlay {
         anchors.fill: parent
         errorMessage: controller.globalError
-        retryText: controller.goServerRestartRequired ? "重启" : "重试"
-        dismissText: controller.goServerRestartRequired ? "取消" : "关闭"
+        retryText: controller.backendRestartRequired ? "刷新" : "重试"
+        dismissText: controller.backendRestartRequired ? "取消" : "关闭"
         onRetryClicked: {
-            if (controller.goServerRestartRequired) {
-                controller.up.restartGoServer();
+            if (controller.backendRestartRequired) {
+                controller.up.refreshBackend();
                 return;
             }
             controller.clearError();

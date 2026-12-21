@@ -32,6 +32,8 @@ Rectangle {
     readonly property bool embeddedBusy: preparingEmbedded || (!!embeddedPlayer && embeddedPlayer.loading)
     readonly property string loadingStage: {
         if (!visible || playbackError.length) return ""
+        if (!localMode && controller && controller.playback.recoveringPlayback) return "reconnecting"
+        if (!localMode && controller && controller.playback.selectingCdn) return "source"
         if (launchRequested) return "address"
         if (preparingEmbedded) return "preparing"
         if (!embeddedMode || !embeddedPlayer || !embeddedPlayer.sessionActive) return ""
@@ -171,6 +173,14 @@ Rectangle {
             playerPage.backClicked()
         }
         function onFailed(message) {
+            if (!localMode && controller && embeddedPlayer &&
+                    controller.playback.retryEmbeddedPlayback(message, embeddedPlayer.recoveryPosition)) {
+                preparingEmbedded = true
+                playbackError = ""
+                controlsVisible = true
+                restartControlsTimer()
+                return
+            }
             playbackError = "播放失败：" + message
             controlsVisible = true
         }
@@ -224,6 +234,9 @@ Rectangle {
                     return !playerPage.localMode && controller ? Math.max(0, controller.videoDurationSeconds) : 0
                 })
                 item.preparingPlayback = Qt.binding(function() { return playerPage.launchRequested || playerPage.preparingEmbedded })
+                item.networkBufferSeconds = Qt.binding(function() {
+                    return controller ? controller.playback.networkBufferSeconds : 8
+                })
                 item.displayTitle = Qt.binding(function() {
                     return playerPage.mediaTitle
                 })
@@ -583,6 +596,8 @@ Rectangle {
         active: playerPage.loadingActive
         message: {
             switch (playerPage.loadingStage) {
+            case "source": return "正在选择播放线路"
+            case "reconnecting": return "正在切换播放线路"
             case "address": return "获取播放地址…"
             case "preparing": return "准备播放…"
             case "seeking": return "正在定位…"
@@ -595,7 +610,7 @@ Rectangle {
                   ? embeddedPlayer.bufferProgress : -1
         downloadSpeed: (playerPage.loadingStage === "seeking" || playerPage.loadingStage === "buffering") && embeddedPlayer
                        ? embeddedPlayer.downloadSpeed : -1
-        cancelEnabled: playerPage.loadingStage === "address"
+        cancelEnabled: playerPage.loadingStage === "address" || playerPage.loadingStage === "source" || playerPage.loadingStage === "reconnecting"
         fontFamily: Theme.fontFamily
         onCancelRequested: {
             stopPlayback()

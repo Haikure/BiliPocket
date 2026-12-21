@@ -32,6 +32,7 @@ ToggleRow 1.0 components/ToggleRow.qml
 StepperRow 1.0 components/StepperRow.qml
 
 SettingsPage 1.0 pages/SettingsPage.qml
+CdnSettingsView 1.0 components/CdnSettingsView.qml
 UpUserPage 1.0 pages/UpUserPage.qml
 VideoSeasonPage 1.0 pages/VideoSeasonPage.qml
 WatchLaterPage 1.0 pages/WatchLaterPage.qml

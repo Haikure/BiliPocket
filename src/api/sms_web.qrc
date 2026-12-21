@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/bili_sms">
+    <file alias="verify.html">sms_web/verify.html</file>
+    <file alias="gt.js">sms_web/gt.js</file>
+    <file alias="jquery.js">sms_web/jquery.js</file>
+  </qresource>
+</RCC>

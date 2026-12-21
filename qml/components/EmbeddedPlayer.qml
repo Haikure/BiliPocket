@@ -67,6 +67,17 @@ Rectangle {
     property bool sessionActive: false
     property real resumePosition: 0
     property bool resumePending: false
+    property int networkBufferSeconds: 8
+    property real recoveryPosition: 0
+    property real lastPlaybackPosition: 0
+    property bool networkSource: false
+    property int sourceStallTimeoutMs: 12000
+    property int sourceWaitingTimeoutMs: 20000
+    property double sourceWaitingAt: 0
+    property double sourceProgressAt: 0
+    property real observedPosition: 0
+    property real observedBufferedPosition: -1
+    property real observedBufferProgress: -1
 
     signal failed(string message)
     signal subtitleFailed(string message)
@@ -78,6 +89,8 @@ Rectangle {
         app.subtitleUrl = subtitleUrl
         player.subtitlesEnabled = hasSubtitle
         resumePosition = Math.max(0, startSeconds)
+        lastPlaybackPosition = resumePosition
+        recoveryPosition = resumePosition
         resumePending = resumePosition > 0
         sessionActive = true
         resetZoom()
@@ -85,6 +98,11 @@ Rectangle {
             "Referer": "https://www.bilibili.com/",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         } : ({})
+        networkSource = /^https?:/i.test(String(videoUrl))
+        sourceWaitingAt = 0
+        if (typeof player.networkBufferSeconds === "number")
+            player.networkBufferSeconds = app.networkBufferSeconds
+        resetSourceProgress()
         player.open(videoUrl, audioUrl, headers)
         showOsdForPlayback(true)
     }
@@ -92,6 +110,47 @@ Rectangle {
     function reportProgress(finished) {
         if (sessionActive && !resumePending && !player.loading)
             progressReport(player.position, player.duration, finished)
+    }
+
+    function resetSourceProgress() {
+        sourceProgressAt = Date.now()
+        observedPosition = player.position
+        observedBufferedPosition = bufferedPosition
+        observedBufferProgress = bufferProgress
+    }
+
+    function checkSourceProgress() {
+        if (!sessionActive || !networkSource) return
+        if (paused || seeking || previewSeeking || preparingPlayback || !(loading || buffering || playing)) {
+            sourceWaitingAt = 0
+            resetSourceProgress()
+            return
+        }
+        if (loading || buffering) {
+            if (sourceWaitingAt <= 0) sourceWaitingAt = Date.now()
+        } else {
+            sourceWaitingAt = 0
+        }
+        var waitingTooLong = sourceWaitingAt > 0 && Date.now() - sourceWaitingAt >= sourceWaitingTimeoutMs
+        if (!waitingTooLong && ((!buffering && Math.abs(player.position - observedPosition) > 0.02) ||
+                bufferedPosition > observedBufferedPosition + 0.02 ||
+                bufferProgress > observedBufferProgress + 0.001 || downloadSpeed > 0)) {
+            resetSourceProgress()
+            return
+        }
+        if (!waitingTooLong && Date.now() - sourceProgressAt < sourceStallTimeoutMs) return
+        recoveryPosition = resumePending ? resumePosition : lastPlaybackPosition
+        sessionActive = false
+        resumePending = false
+        player.stop()
+        failed(waitingTooLong ? "网络缓冲耗时过长" : "网络连接长时间没有进展")
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: app.sessionActive && app.networkSource
+        onTriggered: app.checkSourceProgress()
     }
 
     function stopAndReport() {
@@ -251,9 +310,15 @@ Rectangle {
                 app.sessionActive = false
             }
             onErrorOccurred: {
+                app.recoveryPosition = app.resumePending ? app.resumePosition : app.lastPlaybackPosition
                 app.sessionActive = false
                 app.resumePending = false
                 app.failed(error)
+            }
+            onPositionChanged: {
+                if (app.sessionActive && !app.resumePending && !loading && !seeking &&
+                        (app.playing || app.paused) && isFinite(position) && position >= 0)
+                    app.lastPlaybackPosition = position
             }
             onSubtitleErrorChanged: {
                 if (subtitleErrorString.length > 0)

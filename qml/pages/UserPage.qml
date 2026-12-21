@@ -16,7 +16,7 @@ Rectangle {
     signal videoSelected(string bvid)
     signal watchLaterRequested()
 
-    // 0=个人中心, 1=收藏夹列表, 2=收藏夹详情, 3=最近观看, 4=设置, 5=字幕设置, 6=偏好设置, 7=缓存
+    // 0=个人中心, 1=收藏夹列表, 2=收藏夹详情, 3=最近观看, 4=设置, 5=字幕设置, 6=偏好设置, 7=缓存, 8=播放线路
     property int favView: 0
     property bool settingsCreated: false
     property string currentFavTitle: ""
@@ -47,7 +47,7 @@ Rectangle {
     }
 
     function normalizedFavView(view) {
-        return (view === 5 || view === 6) ? 4 : view
+        return (view === 5 || view === 6 || view === 8) ? 4 : view
     }
 
     function isManagedViewCurrent(viewId) {
@@ -107,9 +107,12 @@ Rectangle {
 
     function openLoginPanel() {
         loginPanelVisible = true
-        if (controller && controller.qrcodeUrl === "") {
-            controller.auth.generateQrcode()
-        }
+    }
+
+    onLoginImagesActiveChanged: {
+        if (!controller) return
+        if (loginImagesActive) controller.auth.generateQrcode()
+        else controller.auth.cancelLogin()
     }
 
     function backInternal() {
@@ -122,7 +125,7 @@ Rectangle {
             favView = 0
             return
         }
-        if ((favView === 5 || favView === 6) && (!controller || !controller.loggedIn)) {
+        if ((favView === 5 || favView === 6 || favView === 8) && (!controller || !controller.loggedIn)) {
             favView = 4
             return
         }
@@ -146,7 +149,7 @@ Rectangle {
             favView = 0
             return
         }
-        if (favView === 5 || favView === 6) {
+        if (favView === 5 || favView === 6 || favView === 8) {
             favView = 4
             return
         }
@@ -186,8 +189,7 @@ Rectangle {
         if (qrcodeImg) qrcodeImg.source = "";
         // 取消轮询
         if (qrcodePollTimer) qrcodePollTimer.running = false;
-        // 注意：如果已登录成功，不要取消 checkLoginStatus() 请求
-        // 让用户信息能够正常加载并保存
+        if (controller && loginPanelVisible) controller.auth.cancelLogin()
     }
 
     Timer {
@@ -219,6 +221,7 @@ Rectangle {
             if (favView === 4) return "设置"
             if (favView === 5) return "字幕设置"
             if (favView === 6) return "偏好设置"
+            if (favView === 8) return "播放线路"
             return "个人中心"
         }
         showBack: true
@@ -518,18 +521,7 @@ Rectangle {
                     Image {
                         id: qrcodeImg
                         anchors.fill: parent
-                        // base64 data URL 直接使用，普通 URL 通过 image://bili/ 协议
-                        source: {
-                            if (!userPage.loginImagesActive || !controller || !controller.qrcodeUrl) return ""
-                            var url = controller.qrcodeUrl
-                            // 如果是 base64 data URL，直接使用（添加时间戳防止缓存）
-                            if (url.startsWith("data:image/")) {
-                                return url + (controller.qrcodeKey ? ("&t=" + controller.qrcodeKey) : "")
-                            }
-                            // 普通图片 URL 通过 image://bili/ 协议
-                            return "image://bili/" + encodeURIComponent(url)
-                                + (controller.qrcodeKey ? ("?t=" + controller.qrcodeKey) : "")
-                        }
+                        source: userPage.loginImagesActive && controller ? controller.qrcodeUrl : ""
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: false  // 禁用 QML 缓存，让图片提供者完全控制
@@ -781,8 +773,7 @@ Rectangle {
             id: qrcodePollTimer
             interval: 3000
             repeat: true
-            running: controller
-            ? (loginArea.visible && controller.qrcodeUrl !== "" && !controller.loggedIn) : false
+            running: userPage.loginImagesActive && !!controller && controller.qrcodeUrl !== ""
             onTriggered: {
                 if (controller) controller.auth.pollQrcode();
             }
@@ -791,7 +782,7 @@ Rectangle {
 
     // ====== 个人资料和子页面 ======
     Item {
-        visible: (controller && controller.loggedIn) || favView === 4 || favView === 5 || favView === 6
+        visible: (controller && controller.loggedIn) || favView === 4 || favView === 5 || favView === 6 || favView === 8
         anchors.top: titleBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
@@ -1735,6 +1726,7 @@ Rectangle {
                     viewMode: userPage.favView
                     onRequestSubtitleSettings: userPage.favView = 5
                     onRequestPreferenceSettings: userPage.favView = 6
+                    onRequestCdnSettings: userPage.favView = 8
                 }
             }
         }

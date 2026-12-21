@@ -9,11 +9,12 @@ Rectangle {
     color: Theme.bgPrimary
 
     property var controller: null
-    // 4=设置列表, 5=字幕设置, 6=偏好设置
+    // 4=设置列表, 5=字幕设置, 6=偏好设置, 8=播放线路
     property int viewMode: 4
 
     signal requestSubtitleSettings()
     signal requestPreferenceSettings()
+    signal requestCdnSettings()
 
     property bool restartConfirmVisible: false
 
@@ -29,7 +30,8 @@ Rectangle {
             model: ListModel {
                 ListElement { title: "偏好设置"; action: "preference" }
                 ListElement { title: "字幕设置"; action: "subtitle" }
-                ListElement { title: "重启 Go 服务端"; action: "restart" }
+                ListElement { title: "播放线路"; action: "cdn" }
+                ListElement { title: "刷新后端"; action: "restart" }
             }
             spacing: Theme.spacingSmall
             clip: true
@@ -59,12 +61,29 @@ Rectangle {
                             settingsPage.requestSubtitleSettings()
                         } else if (model.action === "preference") {
                             settingsPage.requestPreferenceSettings()
+                        } else if (model.action === "cdn") {
+                            settingsPage.requestCdnSettings()
                         } else {
                             settingsPage.restartConfirmVisible = true
                         }
                     }
                 }
             }
+        }
+    }
+
+    Loader {
+        id: cdnSettingsLoader
+        objectName: "cdnSettingsLoader"
+        anchors.fill: parent
+        anchors.margins: Theme.spacingSmall
+        property bool initialized: false
+        asynchronous: true
+        active: initialized || (settingsPage.visible && settingsPage.viewMode === 8)
+        visible: settingsPage.visible && settingsPage.viewMode === 8 && status === Loader.Ready
+        onLoaded: initialized = true
+        sourceComponent: Components.CdnSettingsView {
+            playback: settingsPage.controller ? settingsPage.controller.playback : null
         }
     }
 
@@ -307,7 +326,7 @@ Rectangle {
                 spacing: 10
 
                 Text {
-                    text: "确认重启 Go 服务端？"
+                    text: "确认刷新后端？"
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBody
@@ -360,7 +379,7 @@ Rectangle {
                             anchors.fill: parent
                             onClicked: {
                                 settingsPage.restartConfirmVisible = false
-                                if (controller) controller.up.restartGoServer()
+                                if (controller) controller.up.refreshBackend()
                             }
                         }
                     }

@@ -3,4 +3,5 @@ build
 go_server/server
 go_server/bili-sms
 bili_plugin.zip
+/validation/
 go_server/cookies.json

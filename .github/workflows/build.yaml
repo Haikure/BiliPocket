@@ -44,12 +44,6 @@ jobs:
         with:
           version: 0.15.2
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.3'
-          cache: false
-
       - name: Cache xmake packages
         uses: actions/cache@v5
         with:
@@ -124,22 +118,36 @@ jobs:
           test -f bili_plugin.zip
           readelf -h build/linux/arm64-v8a/release/libbili_plugin.so \
             | grep -Fq 'AArch64'
-          readelf -h go_server/server | grep -Fq 'AArch64'
-          readelf -h go_server/bili-sms | grep -Fq 'AArch64'
+          exported="$(nm -D --defined-only build/linux/arm64-v8a/release/libbili_plugin.so | awk '{print $3}')"
+          for entry in init_plugin attach_engine destroy_plugin; do
+            grep -Fxq "$entry" <<< "$exported" || {
+              echo "Required plugin entry is missing: $entry" >&2
+              exit 1
+            }
+          done
+          unresolved="$(nm -D --undefined-only build/linux/arm64-v8a/release/libbili_plugin.so | c++filt)"
+          if grep -Eq 'QRunnable::create|std::__1::' <<< "$unresolved"; then
+            echo 'Plugin imports incompatible Qt or C++ ABI symbols:' >&2
+            grep -E 'QRunnable::create|std::__1::' <<< "$unresolved" >&2
+            exit 1
+          fi
 
           zip_files="$(unzip -Z1 bili_plugin.zip)"
           for path in \
             bili_plugin/libbili_plugin.so \
-            bili_plugin/server \
-            bili_plugin/bili-sms \
             bili_plugin/metadata.json \
             bili_plugin/icon.png \
-            bili_plugin/qml/main.qml; do
+            bili_plugin/qml/main.qml \
+            bili_plugin/qml/components/CdnSettingsView.qml; do
             grep -Fxq "$path" <<< "$zip_files" || {
               echo "Required file is missing from ZIP: $path" >&2
               exit 1
             }
           done
+          if grep -Eq '^bili_plugin/(server|bili-sms)$' <<< "$zip_files"; then
+            echo 'ZIP must use the in-process backend without legacy Go services' >&2
+            exit 1
+          fi
 
           roots="$(awk -F/ 'NF {print $1}' <<< "$zip_files" | sort -u)"
           [[ "$roots" == 'bili_plugin' ]] || {
