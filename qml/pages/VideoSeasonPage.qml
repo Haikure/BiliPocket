@@ -10,12 +10,26 @@ Rectangle {
     color: Theme.bgPrimary
 
     property var controller: null
+    property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
+    property bool imagesUnlocked: false
+
+    function syncImagesUnlocked() {
+        if (visible && !pageTransitionActive) imagesUnlocked = true
+        else if (!visible) imagesUnlocked = false
+    }
     property var seasonMid: 0
     property var seasonId: 0
+    property real _activeSeasonMid: 0
+    property real _activeSeasonId: 0
     property string seasonTitle: ""
     property string seasonCover: ""
     property int seasonTotal: 0
     property string currentBvid: ""
+    property real initialContentX: 0
+    property real savedContentX: 0
+    property bool hasSavedContentX: false
+    property bool pendingRestoreAfterReload: false
     property string loadedKey: ""
     property bool seasonLoadingMore: false
     property bool seasonSortOldestFirst: false
@@ -24,7 +38,12 @@ Rectangle {
     property int locatedLastWatchedIndex: -1
     readonly property bool locateAvailable: currentBvid.length > 0
     property var seasonModel: controller ? controller.season.seasonVideoModel() : null
-    readonly property bool sortBusy: seasonModel ? seasonModel.loading : false
+    readonly property string expectedKey: (Number(seasonMid) > 0 && Number(seasonId) > 0)
+        ? (Number(seasonMid) + "#" + Number(seasonId) + "#" + (seasonSortOldestFirst ? "old" : "new"))
+        : ""
+    readonly property bool awaitingFreshData: expectedKey.length > 0 && loadedKey !== expectedKey
+    readonly property bool sortBusy: awaitingFreshData || !!(seasonModel && seasonModel.loading)
+    readonly property bool isBusy: awaitingFreshData || !!(seasonModel && seasonModel.loading) || !!(controller && controller.isLoading)
 
     signal backClicked()
     signal homeRequested()
@@ -41,6 +60,7 @@ Rectangle {
         var midVal = Number(seasonMid)
         var sidVal = Number(seasonId)
         if (!controller || !midVal || !sidVal || midVal <= 0 || sidVal <= 0) return
+        if (pageTransitionActive) return
         if (seasonModel && seasonModel.loading) return
         var key = midVal + "#" + sidVal + "#" + (seasonSortOldestFirst ? "old" : "new")
         if (loadedKey === key) return
@@ -48,12 +68,51 @@ Rectangle {
         controller.season.fetchSeasonVideos(midVal, sidVal, 1, 30, seasonSortOldestFirst)
     }
 
+    onPageTransitionActiveChanged: {
+        syncImagesUnlocked()
+        if (!pageTransitionActive && visible) Qt.callLater(refresh)
+    }
+
+    function contentXValue() {
+        return seasonVideoList ? seasonVideoList.contentX : 0
+    }
+
+    function captureScrollPosition() {
+        if (!seasonVideoList) return
+        savedContentX = seasonVideoList.contentX
+        hasSavedContentX = true
+    }
+
+    function applySavedScrollPosition() {
+        if (!hasSavedContentX || !seasonVideoList || seasonVideoList.count <= 0) return
+        var minX = seasonVideoList.originX - seasonVideoList.leftMargin
+        var maxX = Math.max(minX, seasonVideoList.originX + seasonVideoList.contentWidth + seasonVideoList.rightMargin - seasonVideoList.width)
+        seasonVideoList.contentX = Math.max(minX, Math.min(savedContentX, maxX))
+    }
+
+    function restoreScrollPosition() {
+        if (!hasSavedContentX) return
+        applySavedScrollPosition()
+        Qt.callLater(function() {
+            if (!seasonPage.visible || !seasonPage.hasSavedContentX) return
+            seasonPage.applySavedScrollPosition()
+            Qt.callLater(function() {
+                if (!seasonPage.visible || !seasonPage.hasSavedContentX) return
+                seasonPage.applySavedScrollPosition()
+            })
+        })
+    }
+
     function selectSort(oldestFirst) {
         if (sortBusy || seasonSortOldestFirst === oldestFirst) return
         seasonSortOldestFirst = oldestFirst
         loadedKey = ""
         seasonLoadingMore = false
-        seasonVideoList.contentX = 0
+        savedContentX = 0
+        hasSavedContentX = false
+        pendingRestoreAfterReload = false
+        seasonVideoList.contentX = seasonVideoList.originX - seasonVideoList.leftMargin
+        refresh()
     }
 
     function toggleSort() {
@@ -71,6 +130,9 @@ Rectangle {
         seasonVideoList.forceLayout()
         seasonVideoList.positionViewAtIndex(idx, ListView.Center)
         locatedLastWatchedIndex = idx
+        savedContentX = seasonVideoList.contentX
+        hasSavedContentX = true
+        pendingRestoreAfterReload = false
     }
 
     function tryScrollToLastWatched() {
@@ -113,13 +175,25 @@ Rectangle {
     }
 
     onSeasonMidChanged: {
+        var midVal = Number(seasonMid || 0)
+        if (midVal === _activeSeasonMid) return
+        _activeSeasonMid = midVal
         loadedKey = ""
+        savedContentX = initialContentX
+        hasSavedContentX = initialContentX > 0
+        pendingRestoreAfterReload = initialContentX > 0
         resetLocateState()
         Qt.callLater(refresh)
     }
 
     onSeasonIdChanged: {
+        var sidVal = Number(seasonId || 0)
+        if (sidVal === _activeSeasonId) return
+        _activeSeasonId = sidVal
         loadedKey = ""
+        savedContentX = initialContentX
+        hasSavedContentX = initialContentX > 0
+        pendingRestoreAfterReload = initialContentX > 0
         resetLocateState()
         Qt.callLater(refresh)
     }
@@ -128,216 +202,77 @@ Rectangle {
 
     onSeasonSortOldestFirstChanged: {
         loadedKey = ""
+        savedContentX = 0
+        hasSavedContentX = false
+        pendingRestoreAfterReload = false
         resetLocateState()
         Qt.callLater(refresh)
     }
 
-    onVisibleChanged: {
-        if (visible) Qt.callLater(refresh)
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.bgPrimary }
-            GradientStop { position: 1.0; color: "#0f172a" }
+    Component.onCompleted: {
+        _activeSeasonMid = Number(seasonMid || 0)
+        _activeSeasonId = Number(seasonId || 0)
+        syncImagesUnlocked()
+        if (initialContentX > 0) {
+            savedContentX = initialContentX
+            hasSavedContentX = true
+            pendingRestoreAfterReload = true
         }
     }
+
+    onVisibleChanged: {
+        syncImagesUnlocked()
+        if (visible) {
+            refresh()
+            if (!awaitingFreshData && hasSavedContentX) restoreScrollPosition()
+        } else {
+            captureScrollPosition()
+        }
+    }
+
+
 
     Components.TitleBar {
         id: titleBar
         title: seasonTitle.length > 0 ? seasonTitle : "合集"
         titleSuffix: seasonPage.totalText()
         showBack: true
-        titleSideReserve: 76
+        titleSideReserve: 42
         titleRightReserve: 108
         anchors.top: parent.top
         onBackClicked: seasonPage.backClicked()
         onHomeClicked: seasonPage.homeRequested()
     }
 
-    Rectangle {
+    Components.Action {
         id: sortTitleButton
-        width: 32
-        height: titleBar.height
-        anchors.top: titleBar.top
-        anchors.right: titleBar.right
-        anchors.rightMargin: 40
-        color: "transparent"
+        width: 30; height: 26
+        anchors.verticalCenter: titleBar.verticalCenter
+        anchors.right: parent.right; anchors.rightMargin: 40
         z: titleBar.z + 1
-        opacity: seasonPage.sortBusy ? 0.55 : 1.0
-
-        Rectangle {
-            id: sortTitleButtonCore
-            anchors.centerIn: parent
-            width: 30
-            height: 24
-            radius: Theme.radiusMedium
-            color: sortTitleButtonArea.pressed && !seasonPage.sortBusy
-                   ? Theme.withAlpha(Theme.primary, 0.22) : "transparent"
-
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-            Canvas {
-                id: sortTitleIcon
-                anchors.centerIn: parent
-                width: 18
-                height: 18
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.lineWidth = 1.7
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-                    ctx.strokeStyle = Theme.primary
-                    ctx.fillStyle = Theme.primary
-
-                    ctx.beginPath()
-                    ctx.moveTo(2.5, 4.5)
-                    ctx.lineTo(10.5, 4.5)
-                    ctx.moveTo(2.5, 9)
-                    ctx.lineTo(8.5, 9)
-                    ctx.moveTo(2.5, 13.5)
-                    ctx.lineTo(6.5, 13.5)
-                    ctx.stroke()
-
-                    ctx.beginPath()
-                    if (seasonPage.seasonSortOldestFirst) {
-                        ctx.moveTo(14, 4)
-                        ctx.lineTo(14, 14)
-                        ctx.moveTo(10.5, 10.5)
-                        ctx.lineTo(14, 14)
-                        ctx.lineTo(17.5, 10.5)
-                    } else {
-                        ctx.moveTo(14, 14)
-                        ctx.lineTo(14, 4)
-                        ctx.moveTo(10.5, 7.5)
-                        ctx.lineTo(14, 4)
-                        ctx.lineTo(17.5, 7.5)
-                    }
-                    ctx.stroke()
-                }
-
-                Component.onCompleted: requestPaint()
-            }
-        }
-
-        MouseArea {
-            id: sortTitleButtonArea
-            anchors.fill: parent
-            enabled: !seasonPage.sortBusy
-            onClicked: seasonPage.toggleSort()
-        }
+        icon: seasonPage.seasonSortOldestFirst ? "sort-ascending" : "sort-descending"
+        iconSize: 17
+        flat: true
+        enabled: !seasonPage.sortBusy
+        Accessible.name: seasonPage.seasonSortOldestFirst ? "切换为倒序" : "切换为正序"
+        onClicked: seasonPage.toggleSort()
     }
 
-    Rectangle {
+    Components.Action {
         id: locateTitleButton
-        width: 32
-        height: titleBar.height
-        anchors.top: titleBar.top
+        width: 30; height: 26
+        anchors.verticalCenter: titleBar.verticalCenter
         anchors.right: sortTitleButton.left
-        anchors.rightMargin: 0
-        color: "transparent"
         z: titleBar.z + 1
-        opacity: seasonPage.locateAvailable ? (seasonPage.locatingLastWatched ? 0.65 : 1.0) : 0.45
-
-        Canvas {
-            id: locateTitleCanvas
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: 0
-            width: 30
-            height: 24
-
-            function roundedRect(ctx, x, y, w, h, r) {
-                ctx.beginPath()
-                ctx.moveTo(x + r, y)
-                ctx.lineTo(x + w - r, y)
-                ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-                ctx.lineTo(x + w, y + h - r)
-                ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-                ctx.lineTo(x + r, y + h)
-                ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-                ctx.lineTo(x, y + r)
-                ctx.quadraticCurveTo(x, y, x + r, y)
-                ctx.closePath()
-            }
-
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-
-                var active = seasonPage.locateAvailable
-                var pressed = locateTitleButtonArea.pressed && active
-                var bg = pressed
-                    ? Theme.withAlpha(Theme.accent, 0.22)
-                    : (seasonPage.locatingLastWatched && active
-                       ? Theme.withAlpha(Theme.accent, 0.12)
-                       : "transparent")
-                var stroke = active
-                    ? Theme.withAlpha(Theme.accent, seasonPage.locatingLastWatched ? 0.55 : 0.34)
-                    : Theme.withAlpha(Theme.textTertiary, 0.28)
-                var icon = active ? Theme.accent : Theme.textTertiary
-
-                roundedRect(ctx, 0.75, 0.75, width - 1.5, height - 1.5, Theme.radiusMedium)
-                ctx.fillStyle = bg
-                ctx.fill()
-                ctx.lineWidth = 1
-                ctx.strokeStyle = stroke
-                ctx.stroke()
-
-                ctx.save()
-                ctx.translate(6, 3)
-                ctx.lineWidth = 1.7
-                ctx.lineCap = "round"
-                ctx.lineJoin = "round"
-                ctx.strokeStyle = icon
-                ctx.fillStyle = icon
-
-                ctx.beginPath()
-                ctx.arc(9, 9, 5.4, 0, Math.PI * 2, false)
-                ctx.stroke()
-
-                ctx.beginPath()
-                ctx.moveTo(9, 1.8)
-                ctx.lineTo(9, 4.2)
-                ctx.moveTo(9, 13.8)
-                ctx.lineTo(9, 16.2)
-                ctx.moveTo(1.8, 9)
-                ctx.lineTo(4.2, 9)
-                ctx.moveTo(13.8, 9)
-                ctx.lineTo(16.2, 9)
-                ctx.stroke()
-
-                ctx.beginPath()
-                ctx.arc(9, 9, 2.1, 0, Math.PI * 2, false)
-                ctx.fill()
-                ctx.restore()
-            }
-
-            Component.onCompleted: requestPaint()
-        }
-
-        MouseArea {
-            id: locateTitleButtonArea
-            anchors.fill: parent
-            enabled: seasonPage.locateAvailable
-            onPressedChanged: locateTitleCanvas.requestPaint()
-            onClicked: seasonPage.locateLastWatched()
-        }
+        icon: "locate-fixed"; iconSize: 17
+        flat: true
+        busy: seasonPage.locatingLastWatched
+        enabled: seasonPage.locateAvailable
+        Accessible.name: "定位上次观看"
+        onClicked: seasonPage.locateLastWatched()
     }
 
-    Connections {
-        target: seasonPage
-        function onSeasonSortOldestFirstChanged() {
-            sortTitleIcon.requestPaint()
-        }
-        function onCurrentBvidChanged() {
-            locateTitleCanvas.requestPaint()
-        }
-        function onLocatingLastWatchedChanged() {
-            locateTitleCanvas.requestPaint()
-        }
-    }
+
 
     Components.LoadMoreListView {
         id: seasonVideoList
@@ -350,10 +285,9 @@ Rectangle {
         spacing: 6
         leftMargin: 8
         rightMargin: 8
-        model: seasonPage.seasonModel
+        model: seasonPage.awaitingFreshData ? null : seasonPage.seasonModel
         // 页面级 seasonLoadingMore 兼作"定位上次观看"连拉链路的守卫，需并入 loading
-        loading: !!(seasonPage.seasonModel && seasonPage.seasonModel.loading === true)
-                 || seasonPage.seasonLoadingMore
+        loading: seasonPage.isBusy || seasonPage.seasonLoadingMore
 
         onLoadMoreRequested: {
             if (!controller) return
@@ -371,7 +305,7 @@ Rectangle {
                 anchors.fill: parent
                 videoTitle: model.title || ""
                 coverUrl: model.pic || ""
-                imageActive: seasonPage.visible
+                imageActive: seasonPage.visible && seasonPage.imagesUnlocked
                 preferOffscreenPlaceholder: controller && controller.videoCardOffscreenPlaceholderEnabled
                 upName: model.ownerName || ""
                 viewCount: model.views || ""
@@ -383,6 +317,7 @@ Rectangle {
                 subScale: 0.85
                 onClicked: {
                     if (!bvid || bvid === seasonPage.currentBvid) return
+                    seasonPage.captureScrollPosition()
                     seasonPage.videoSelected(bvid)
                 }
             }
@@ -422,7 +357,7 @@ Rectangle {
         }
 
         Row {
-            visible: seasonVideoList.count === 0 && controller && controller.isLoading
+            visible: seasonVideoList.count === 0 && seasonPage.isBusy
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
@@ -444,42 +379,30 @@ Rectangle {
         function onLoadingChanged() {
             if (!target || !target.loading) seasonPage.seasonLoadingMore = false
             if (target && !target.loading) {
+                if (seasonPage.pendingRestoreAfterReload && !seasonPage.locatingLastWatched && target.count > 0) {
+                    seasonPage.pendingRestoreAfterReload = false
+                    seasonPage.restoreScrollPosition()
+                }
                 Qt.callLater(seasonPage.refresh)
                 Qt.callLater(seasonPage.tryScrollToLastWatched)
             }
         }
         function onCountChanged() {
             seasonPage.seasonLoadingMore = false
+            if (seasonPage.pendingRestoreAfterReload && !seasonPage.locatingLastWatched && target && target.count > 0) {
+                seasonPage.pendingRestoreAfterReload = false
+                seasonPage.restoreScrollPosition()
+            }
             seasonPage.tryScrollToLastWatched()
         }
     }
 
     Text {
         anchors.centerIn: seasonVideoList
-        visible: seasonVideoList.count === 0 && controller && !controller.isLoading
+        visible: seasonVideoList.count === 0 && controller && !seasonPage.isBusy
         text: "该合集暂无视频"
         color: Theme.textTertiary
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontBody
-    }
-
-    Rectangle {
-        visible: controller && controller.isLoading && seasonVideoList.count === 0
-        anchors.centerIn: seasonVideoList
-        width: loadingText.implicitWidth + 18
-        height: 22
-        radius: 11
-        color: Theme.withAlpha(Theme.bgSecondary, 0.95)
-        border.color: Theme.borderLight
-        border.width: 1
-
-        Text {
-            id: loadingText
-            anchors.centerIn: parent
-            text: "加载中"
-            color: Theme.textSecondary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSmall
-        }
     }
 }

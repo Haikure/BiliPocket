@@ -71,6 +71,20 @@ void BiliDownloadQueue::pauseTask(const QString &id) { command(QStringLiteral("p
 void BiliDownloadQueue::resumeTask(const QString &id) { command(QStringLiteral("resume_task"), id); }
 void BiliDownloadQueue::remove(const QString &id) { command(QStringLiteral("remove"), id); }
 
+void BiliDownloadQueue::removeWithFiles(const QString &id) {
+  auto *manager = BiliBackend::BiliBackendCore::instance()->downloads();
+  if (!manager) {
+    emit message(QStringLiteral("下载队列未就绪"));
+    return;
+  }
+  QPointer<BiliDownloadQueue> self(this);
+  manager->control(QStringLiteral("remove_with_files"), id, [self](bool ok, const QString &error) {
+    if (!self) return;
+    if (ok) emit self->message(QStringLiteral("已删除任务及源文件"));
+    else if (!error.isEmpty()) emit self->message(error);
+  });
+}
+
 void BiliDownloadQueue::command(const QString &action, const QString &id) {
   auto *manager = BiliBackend::BiliBackendCore::instance()->downloads();
   if (!manager) {

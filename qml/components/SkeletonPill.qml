@@ -5,6 +5,8 @@ import ".."
 // 坐标约定：x/w 落在 (0,1] 时按组件宽度取比例，>1 为绝对像素；y/h 恒为像素。
 Canvas {
     id: skeleton
+    smooth: true
+    antialiasing: true
 
     property var pills: []
     property color pillColor: Theme.withAlpha(Theme.textTertiary, 0.16)

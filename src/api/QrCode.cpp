@@ -17,10 +17,10 @@ QImage encodeQrCodeImage(const QString &text, int sizePx) {
       qrcodegen::QrCode::encodeText(utf8.constData(), qrcodegen::QrCode::Ecc::MEDIUM);
 
   const int modules = qr.getSize();
-  constexpr int kQuietZone = 4;
+  constexpr int kQuietZone = 2;
   const int totalModules = modules + kQuietZone * 2;
 
-  // 先在精确模块网格上绘制，再最近邻缩放到目标像素尺寸，确保边缘锐利无模糊。
+  // 先在精确模块网格上绘制，再按整数倍最近邻缩放，不额外填充多余白边。
   QImage grid(totalModules, totalModules, QImage::Format_RGB32);
   grid.fill(Qt::white);
   for (int y = 0; y < modules; ++y) {
@@ -31,15 +31,14 @@ QImage encodeQrCodeImage(const QString &text, int sizePx) {
     }
   }
 
-  QImage out(sizePx, sizePx, QImage::Format_RGB32);
-  out.fill(Qt::white);
   const int scale = qMax(1, sizePx / totalModules);
   const int drawSize = totalModules * scale;
-  const int offset = (sizePx - drawSize) / 2;
+  QImage out(drawSize, drawSize, QImage::Format_RGB32);
+  out.fill(Qt::white);
 
   QPainter painter(&out);
   painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-  painter.drawImage(QRect(offset, offset, drawSize, drawSize), grid);
+  painter.drawImage(QRect(0, 0, drawSize, drawSize), grid);
   return out;
 }
 

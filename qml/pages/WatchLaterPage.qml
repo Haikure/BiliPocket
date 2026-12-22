@@ -11,6 +11,7 @@ Rectangle {
 
     property var controller: null
     property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
     property var watchLaterModel: controller ? controller.history.watchLaterModel() : null
     property real watchLaterContentX: 0
     property bool restoreWatchLaterOnShow: false
@@ -18,7 +19,15 @@ Rectangle {
     property bool watchLaterInitialLoadPending: true
     property bool watchLaterContentReady: false
     property bool watchLaterRevealPlayed: false
-    readonly property bool watchLaterImagesActive: visible
+    property bool watchLaterModelAttached: false
+    property bool watchLaterFetchDispatched: false
+    property bool imagesUnlocked: false
+    readonly property bool watchLaterImagesActive: visible && imagesUnlocked
+
+    function syncImagesUnlocked() {
+        if (visible && !pageTransitionActive) imagesUnlocked = true
+        else if (!visible) imagesUnlocked = false
+    }
 
     // 长按删除
     property int pendingDeleteIndex: -1
@@ -63,7 +72,13 @@ Rectangle {
         title: "稍后再看"
         showBack: true
         anchors.top: parent.top
-        onBackClicked: watchLaterPage.backClicked()
+        onBackClicked: {
+            if (watchLaterPage.deleteConfirmVisible) {
+                watchLaterPage.deleteConfirmVisible = false
+                return
+            }
+            watchLaterPage.backClicked()
+        }
         onHomeClicked: watchLaterPage.homeRequested()
     }
 
@@ -94,17 +109,15 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         opacity: watchLaterContentReady ? 1 : 0
-        x: watchLaterContentReady ? 0 : 12
         enabled: watchLaterContentReady
 
-        Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
-        Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
+        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuad } }
 
         Components.LoadMoreListView {
             id: watchLaterList
             anchors.fill: parent
             anchors.margins: Theme.spacingSmall
-            model: watchLaterModel
+            model: watchLaterPage.watchLaterModelAttached ? watchLaterModel : null
             spacing: Theme.spacingMedium
             interactive: watchLaterContentReady
             onContentWidthChanged: {
@@ -157,106 +170,92 @@ Rectangle {
             }
         }
 
-        Text {
+        Components.EmptyState {
             visible: watchLaterContentReady && watchLaterList.count === 0 && watchLaterModel && !watchLaterModel.loading
-            text: "暂无稍后再看"
-            color: Theme.textTertiary
+            icon: "clock-fading"
+            title: "暂无稍后再看"
+            detail: "在视频详情页添加，留到有空时再看"
             anchors.centerIn: parent
         }
 
         // 长按删除确认框
-        Rectangle {
-            visible: opacity > 0
-            opacity: watchLaterPage.deleteConfirmVisible ? 1 : 0
-            scale: watchLaterPage.deleteConfirmVisible ? 1 : 0.92
-            anchors.centerIn: parent
-            width: 210
-            height: 96
-            radius: Theme.radiusLarge
-            color: Theme.bgSecondary
-            border.color: Theme.withAlpha(Theme.error, 0.55)
+        Components.ConfirmDialog {
+            id: deleteWatchLaterDialog
+            objectName: "deleteWatchLaterDialog"
             z: 40
-            Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuad } }
-            Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutBack } }
-
-            Column {
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 7
-
-                Text {
-                    width: parent.width
-                    text: "从稍后再看移除？"
-                    color: Theme.textPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontMedium
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
+            open: watchLaterPage.deleteConfirmVisible
+            danger: true
+            icon: "trash-2"
+            title: "从稍后再看移除？"
+            detail: watchLaterPage.pendingDeleteTitle
+            confirmText: "移除"
+            cancelText: "取消"
+            onClosed: watchLaterPage.deleteConfirmVisible = false
+            onConfirmed: {
+                watchLaterPage.deleteConfirmVisible = false
+                if (controller && controller.history) {
+                    controller.history.deleteWatchLaterItem(watchLaterPage.pendingDeleteIndex, Number(watchLaterPage.pendingDeleteAid))
                 }
+            }
+        }
+    }
 
-                Text {
-                    width: parent.width
-                    text: watchLaterPage.pendingDeleteTitle
-                    color: Theme.textSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSmall
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-                    Rectangle {
-                        width: 70
-                        height: 24
-                        radius: 12
-                        color: cancelDeleteArea.pressed ? Theme.bgTertiary : Theme.withAlpha(Theme.textSecondary, 0.12)
-                        Text { anchors.centerIn: parent; text: "取消"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
-                        MouseArea { id: cancelDeleteArea; anchors.fill: parent; onClicked: watchLaterPage.deleteConfirmVisible = false }
-                    }
-                    Rectangle {
-                        width: 70
-                        height: 24
-                        radius: 12
-                        color: confirmDeleteArea.pressed ? Theme.withAlpha(Theme.error, 0.35) : Theme.withAlpha(Theme.error, 0.2)
-                        Text { anchors.centerIn: parent; text: "删除"; color: Theme.error; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.bold: true }
-                        MouseArea {
-                            id: confirmDeleteArea
-                            anchors.fill: parent
-                            onClicked: {
-                                watchLaterPage.deleteConfirmVisible = false
-                                if (controller && controller.history) {
-                                    controller.history.deleteWatchLaterItem(watchLaterPage.pendingDeleteIndex, Number(watchLaterPage.pendingDeleteAid))
-                                }
-                            }
-                        }
-                    }
-                }
+    // 骨架置于 contentLayer 外部，避免 contentLayer opacity=0 时首帧黑屏
+    Row {
+        visible: !watchLaterContentReady
+                 || (watchLaterList.count === 0 && (watchLaterInitialLoadPending || (watchLaterModel && watchLaterModel.loading)))
+        anchors.top: titleBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.margins: Theme.spacingSmall
+        anchors.leftMargin: Theme.spacingSmall + 2
+        spacing: Theme.spacingMedium
+        Repeater {
+            model: 3
+            Components.VideoCardCompact {
+                height: Math.max(80, watchLaterPage.height - titleBar.height - Theme.spacingSmall * 2)
+                placeholder: true
             }
         }
     }
 
     Components.LoadingIndicator {
         anchors.centerIn: parent
-        running: watchLaterInitialLoadPending
+        running: false
         onCancelRequested: {
             if (controller) controller.cancelAll();
         }
     }
 
+    function dispatchInitialWatchLater() {
+        if (!controller || watchLaterFetchDispatched || pageTransitionActive || !visible) return
+        watchLaterFetchDispatched = true
+        watchLaterModelAttached = true
+        controller.history.fetchWatchLater(1, 20)
+    }
+
+    onPageTransitionActiveChanged: {
+        syncImagesUnlocked()
+        if (!pageTransitionActive && visible && !watchLaterFetchDispatched) {
+            Qt.callLater(dispatchInitialWatchLater)
+        }
+    }
+
     Component.onCompleted: {
+        syncImagesUnlocked()
         watchLaterInitialLoadPending = true
         watchLaterContentReady = false
         watchLaterRevealPlayed = false
         watchLaterForceStart = true
         restoreWatchLaterOnShow = false
-        if (controller) Qt.callLater(function() { controller.history.fetchWatchLater(1, 20) })
+        if (visible && !pageTransitionActive) Qt.callLater(dispatchInitialWatchLater)
     }
 
     onVisibleChanged: {
-        if (visible && watchLaterContentReady) {
-            Qt.callLater(function() { restorePosition() })
+        syncImagesUnlocked()
+        if (visible) {
+            if (!watchLaterFetchDispatched && !pageTransitionActive) Qt.callLater(dispatchInitialWatchLater)
+            if (watchLaterContentReady) Qt.callLater(function() { restorePosition() })
         }
     }
 }

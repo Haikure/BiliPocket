@@ -5,6 +5,7 @@ import QtGraphicalEffects 1.12
 import BiliPlugin 1.0
 import "../components" as Components
 import "../js/RichText.js" as RichText
+import "../js/ImageUrl.js" as ImageUrl
 import ".."
 
 Rectangle {
@@ -22,6 +23,7 @@ Rectangle {
     property bool _heroImagesReady: false
     property bool fullPartTitleVisible: false
     property string fullPartTitleText: ""
+    property bool _titleSheetIsPart: false
     property bool relatedExpanded: false
     property bool relatedImagesDeferred: false
     property bool relatedSectionNearViewport: false
@@ -144,6 +146,8 @@ Rectangle {
         savedPartCid = 0
         _needRestorePartAfterRefresh = false
         _restoringPartNow = false
+        fullTitleVisible = false
+        fullPartTitleVisible = false
         relatedExpanded = false
         if (!restoreCachedDetailIfAvailable()) {
             refreshDetail(true)
@@ -170,12 +174,19 @@ Rectangle {
             relatedImageResumeTimer.stop()
             return
         }
+        updateRelatedSectionNearViewport()
+        if (mainFlick && mainFlick.moving) {
+            deferRelatedImages()
+        } else {
+            relatedImagesDeferred = false
+            relatedImageResumeTimer.stop()
+        }
         Qt.callLater(function() {
             detailPage.updateRelatedSectionNearViewport()
             if (mainFlick && mainFlick.moving) {
                 detailPage.deferRelatedImages()
             } else {
-                detailPage.resumeRelatedImagesSoon()
+                detailPage.relatedImagesDeferred = false
             }
         })
     }
@@ -222,8 +233,8 @@ Rectangle {
     readonly property color primaryColor: Theme.detailAccent
     readonly property color primaryLight: Theme.detailAccentLight
     readonly property color primaryDark: Theme.detailAccentDark
-    readonly property color surfaceColor: Qt.rgba(1, 1, 1, 0.05)
-    readonly property color surfaceBorder: Qt.rgba(1, 1, 1, 0.08)
+    readonly property color surfaceColor: Theme.bgSecondary
+    readonly property color surfaceBorder: Theme.border
 
     // ═══════════════════════════════════════════════════════════
     // 背景渐变
@@ -231,74 +242,31 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0d1117" }
-            GradientStop { position: 0.5; color: "#111827" }
-            GradientStop { position: 1.0; color: "#0f172a" }
+            GradientStop { position: 0.0; color: Theme.detailBg }
+            GradientStop { position: 0.5; color: Theme.bgPrimary }
+            GradientStop { position: 1.0; color: Theme.detailBg }
         }
     }
 
     // ═══════════════════════════════════════════════════════════
     // 顶部浮动返回控件
     // ═══════════════════════════════════════════════════════════
-    Item {
+    function dismissActivePopup() {
+        if (fullPartTitleVisible) { fullPartTitleVisible = false; return true }
+        if (fullTitleVisible) { fullTitleVisible = false; return true }
+        if (coinPickerVisible) { coinPickerVisible = false; return true }
+        if (favoritePickerVisible) { favoritePickerVisible = false; return true }
+        if (subtitlePickerVisible) { subtitlePickerVisible = false; return true }
+        return false
+    }
+
+    Components.TitleBar {
         id: topBar
-        anchors.top: parent.top
-        anchors.left: parent.left
-        width: parent.width
-        height: 24
-        z: 5
-
-        Components.HomeButton {
-            anchors.right: parent.right
-            anchors.rightMargin: 4
-            backgroundColor: Theme.withAlpha(Theme.bgSecondary, 0.88)
-            onClicked: detailPage.homeRequested()
+        title: "视频详情"
+        onBackClicked: {
+            if (!detailPage.dismissActivePopup()) detailPage.backClicked()
         }
-
-        Rectangle {
-            id: backBtn
-            anchors.left: parent.left
-            anchors.leftMargin: 18
-            anchors.top: parent.top
-            anchors.topMargin: 4
-            width: 22
-            height: 22
-            radius: 11
-            color: backArea.pressed ? Qt.rgba(0.23, 0.51, 0.96, 0.34) : Qt.rgba(0.23, 0.51, 0.96, 0.12)
-            border.width: 1
-            border.color: backArea.pressed ? Qt.rgba(0.23, 0.51, 0.96, 0.32) : Qt.rgba(0.38, 0.70, 1.0, 0.22)
-
-            Behavior on color { ColorAnimation { duration: 150 } }
-            scale: backArea.pressed ? 0.85 : 1.0
-            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-
-            Canvas {
-                anchors.centerIn: parent
-                anchors.horizontalCenterOffset: -1
-                width: 12
-                height: 12
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = primaryLight
-                    ctx.lineWidth = 2
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-                    ctx.beginPath()
-                    ctx.moveTo(8, 2)
-                    ctx.lineTo(3, 6)
-                    ctx.lineTo(8, 10)
-                    ctx.stroke()
-                }
-            }
-
-            MouseArea {
-                id: backArea
-                anchors.fill: parent
-                anchors.margins: -6
-                onClicked: detailPage.backClicked()
-            }
-        }
+        onHomeClicked: detailPage.homeRequested()
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -323,8 +291,8 @@ Rectangle {
         Column {
             id: mainColumn
             width: parent.width
-            spacing: 7
-            topPadding: 7
+            spacing: 5
+            topPadding: 5
 
             // ─────────────────────────────────────────────
             // Hero 区: 封面 + 主信息
@@ -351,6 +319,8 @@ Rectangle {
 
                         Canvas {
                             anchors.fill: parent
+                            smooth: true
+                            antialiasing: true
                             property int paintToken: detailPage.skeletonPaintToken
                             Component.onCompleted: requestPaint()
                             onPaintTokenChanged: requestPaint()
@@ -416,11 +386,17 @@ Rectangle {
                     anchors.left: parent.left
                     clip: true
 
+                    Components.Glyph {
+                        anchors.centerIn: parent
+                        width: 24; name: "clapperboard"; ink: Theme.textTertiary
+                        visible: coverImage.status !== Image.Ready
+                    }
+
                     Image {
                         id: coverImage
                         anchors.fill: parent
                         source: controller && controller.videoPic && detailPage.heroImagesActive
-                        ? "image://bili/size/320x170/" + encodeURIComponent(controller.videoPic) : ""
+                        ? ImageUrl.sizedProviderSource(controller.videoPic, 320, 170) : ""
                         // 与 VideoCardCompact 封面同解码尺寸，同 URL 共享内存缓存
                         sourceSize: Qt.size(210, 140)
                         fillMode: Image.PreserveAspectCrop
@@ -438,6 +414,7 @@ Rectangle {
                             width: coverImage.width
                             height: coverImage.height
                             radius: coverContainer.radius
+                            antialiasing: true
                             visible: false
                         }
                         Behavior on opacity { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
@@ -501,6 +478,7 @@ Rectangle {
                     width: 30
                     height: 30
                     radius: 15
+                    antialiasing: true
                     color: playArea.pressed ? primaryDark : primaryColor
                     border.color: Qt.rgba(1, 1, 1, 0.4)
                     border.width: 2
@@ -509,34 +487,11 @@ Rectangle {
                     Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
                     Behavior on color { ColorAnimation { duration: 120 } }
 
-                    // 发光环
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: parent.width + 6
-                        height: parent.height + 6
-                        radius: width / 2
-                        color: "transparent"
-                        border.color: Qt.rgba(0.23, 0.51, 0.96, 0.4)
-                        border.width: 2
-                        opacity: playArea.pressed ? 0 : 0.7
-                        Behavior on opacity { NumberAnimation { duration: 200 } }
-                    }
 
-                    Canvas {
+
+                    Components.Glyph {
+                        width: 16; name: "play"; ink: Theme.textOnPrimary
                         anchors.centerIn: parent
-                        width: 12
-                        height: 12
-                        onPaint: {
-                            var ctx = getContext("2d")
-                            ctx.clearRect(0, 0, width, height)
-                            ctx.fillStyle = "white"
-                            ctx.beginPath()
-                            ctx.moveTo(3, 2)
-                            ctx.lineTo(12, 7)
-                            ctx.lineTo(3, 12)
-                            ctx.closePath()
-                            ctx.fill()
-                        }
                     }
 
                     MouseArea {
@@ -569,7 +524,7 @@ Rectangle {
                         id: titleText
                         width: parent.width
                         text: controller ? controller.videoTitle : ""
-                        color: "#f1f5f9"
+                        color: Theme.bright
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
                         font.bold: true
@@ -583,7 +538,10 @@ Rectangle {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: detailPage.fullTitleVisible = true
+                            onClicked: {
+                                detailPage._titleSheetIsPart = false
+                                detailPage.fullTitleVisible = true
+                            }
                         }
                     }
 
@@ -613,8 +571,8 @@ Rectangle {
                                     height: upStaffFlick.height
                                     width: Math.min(upRow.implicitWidth + 10, upStaffFlick.width)
                                     radius: height / 2
-                                    color: upArea.pressed ? Qt.rgba(0.23, 0.51, 0.96, 0.3) : Qt.rgba(0.23, 0.51, 0.96, 0.14)
-                                    border.color: Qt.rgba(0.23, 0.51, 0.96, 0.32)
+                                    color: upArea.pressed ? Theme.accentTint : Theme.accentTint
+                                    border.color: Theme.accentLine
                                     border.width: 1
 
                                     scale: upArea.pressed ? 0.92 : 1.0
@@ -676,31 +634,19 @@ Rectangle {
                     // 统计信息行：播放 · 弹幕 · 日期
                     Row {
                         spacing: 8
-                        height: 11
+                        height: 12
 
                         Row {
                             spacing: 3
                             anchors.verticalCenter: parent.verticalCenter
 
-                            Canvas {
-                                width: 9
-                                height: 9
+                            Components.Glyph {
+                                width: 12; name: "play"; ink: Theme.textTertiary
                                 anchors.verticalCenter: parent.verticalCenter
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.fillStyle = "#94a3b8"
-                                    ctx.beginPath()
-                                    ctx.moveTo(2, 1)
-                                    ctx.lineTo(8, 4.5)
-                                    ctx.lineTo(2, 8)
-                                    ctx.closePath()
-                                    ctx.fill()
-                                }
                             }
                             Text {
                                 text: controller ? controller.videoViews : "0"
-                                color: "#94a3b8"
+                                color: Theme.textSecondary
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
                                 anchors.verticalCenter: parent.verticalCenter
@@ -711,26 +657,13 @@ Rectangle {
                             spacing: 3
                             anchors.verticalCenter: parent.verticalCenter
 
-                            Canvas {
-                                width: 9
-                                height: 9
+                            Components.Glyph {
+                                width: 12; name: "danmaku"; ink: Theme.textTertiary
                                 anchors.verticalCenter: parent.verticalCenter
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = "#34d399"
-                                    ctx.lineWidth = 1
-                                    ctx.lineCap = "round"
-                                    ctx.beginPath()
-                                    ctx.moveTo(0, 2); ctx.lineTo(7, 2)
-                                    ctx.moveTo(2, 4.5); ctx.lineTo(9, 4.5)
-                                    ctx.moveTo(0, 7); ctx.lineTo(6, 7)
-                                    ctx.stroke()
-                                }
                             }
                             Text {
                                 text: controller ? controller.videoDanmaku : "0"
-                                color: "#94a3b8"
+                                color: Theme.textSecondary
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
                                 anchors.verticalCenter: parent.verticalCenter
@@ -739,7 +672,7 @@ Rectangle {
 
                         Text {
                             text: controller ? controller.videoPubDate : ""
-                            color: "#64748b"
+                            color: Theme.textTertiary
                             font.family: Theme.fontFamily
                             font.pixelSize: 9
                             anchors.verticalCenter: parent.verticalCenter
@@ -756,7 +689,7 @@ Rectangle {
             Item {
                 width: parent.width - 16
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: 36
+                height: 32
 
                 Row {
                     visible: detailPage.detailContentReady && opacity > 0
@@ -769,7 +702,7 @@ Rectangle {
                         iconType: "like"
                         label: controller ? controller.videoLikes : "0"
                         active: controller && controller.isLiked
-                        activeColor: "#f472b6"
+                        activeColor: Theme.primaryLight
                         onTriggered: {
                             if (controller) controller.favorite.toggleLike()
                         }
@@ -780,10 +713,12 @@ Rectangle {
                         iconType: "coin"
                         label: controller ? controller.videoCoins : "0"
                         active: controller && controller.isCoined
-                        activeColor: "#fbbf24"
+                        activeColor: Theme.warning
                         onTriggered: {
                             if (!controller) return
-                            if (controller.isCoined) {
+                            if (controller.loggedIn === false) {
+                                controller.toastMessage("请先登录后再投币")
+                            } else if (controller.isCoined) {
                                 controller.toastMessage("已经投过币了")
                             } else {
                                 detailPage.coinSelectLike = true
@@ -797,10 +732,12 @@ Rectangle {
                         iconType: "star"
                         label: controller ? controller.videoFavorites : "0"
                         active: controller && controller.isFavorited
-                        activeColor: "#fb7299"
+                        activeColor: Theme.primaryLight
                         onTriggered: {
                             if (!controller) return
-                            if (controller.isFavorited) {
+                            if (controller.loggedIn === false) {
+                                controller.toastMessage("请先登录后再收藏")
+                            } else if (controller.isFavorited) {
                                 controller.favorite.toggleFavorite()
                             } else {
                                 controller.favorite.fetchFavoriteFolders()
@@ -829,7 +766,7 @@ Rectangle {
                         model: 4
                         Rectangle {
                             width: (parent.width - parent.spacing * 3) / 4
-                            height: 36
+                            height: 32
                             radius: 8
                             color: Qt.rgba(1, 1, 1, 0.05)
                             border.color: Qt.rgba(1, 1, 1, 0.08)
@@ -838,6 +775,8 @@ Rectangle {
                                 anchors.centerIn: parent
                                 width: 38
                                 height: 22
+                                smooth: true
+                                antialiasing: true
                                 property int paintToken: detailPage.skeletonPaintToken
                                 Component.onCompleted: requestPaint()
                                 onPaintTokenChanged: requestPaint()
@@ -873,7 +812,7 @@ Rectangle {
             Item {
                 width: parent.width - 16
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: 24
+                height: 26
 
                 Row {
                     id: toolRow
@@ -933,6 +872,8 @@ Rectangle {
                                 anchors.centerIn: parent
                                 width: 46
                                 height: 16
+                                smooth: true
+                                antialiasing: true
                                 property int paintToken: detailPage.skeletonPaintToken
                                 Component.onCompleted: requestPaint()
                                 onPaintTokenChanged: requestPaint()
@@ -1013,6 +954,7 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 height: detailPage.detailContentReady ? 24 : 0
                 visible: detailPage.detailContentReady
+                clip: true
 
                 Text {
                     id: qualityHeader
@@ -1040,13 +982,11 @@ Rectangle {
                     Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                     Behavior on color { ColorAnimation { duration: 100 } }
 
-                    Text {
+                    Row {
                         anchors.centerIn: parent
-                        text: "刷新"
-                        color: "#cbd5e1"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 9
-                        font.bold: true
+                        spacing: 3
+                        Components.Glyph { width: 10; name: "refresh-cw"; ink: Theme.detailTextBright; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: "刷新"; color: Theme.detailTextBright; font.family: Theme.fontFamily; font.pixelSize: 8; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
                     }
 
                     MouseArea {
@@ -1104,7 +1044,7 @@ Rectangle {
                                     text: qualityLabel(modelData)
                                     color: detailPage.selectedQuality === modelData
                                            ? primaryLight
-                                           : "#cbd5e1"
+                                           : Theme.textPrimary
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 9
                                     font.bold: detailPage.selectedQuality === modelData
@@ -1133,10 +1073,9 @@ Rectangle {
                 id: partsSection
                 width: parent.width
                 height: visible ? 84 : 0
-                visible: controller && !controller.isLoading
+                visible: detailPage.detailContentReady
                          && controller.video.videoPartModel() && controller.video.videoPartModel().count > 1
-
-                Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                clip: true
 
                 Row {
                     id: partsHeader
@@ -1144,25 +1083,13 @@ Rectangle {
                     anchors.top: parent.top
                     anchors.leftMargin: 8
                     spacing: 5
-                    height: 11
+                    height: 12
 
-                    Canvas {
-                        width: 11
-                        height: 11
+                    Components.Glyph {
+                        width: 12
+                        name: "list-video"
+                        ink: primaryLight
                         anchors.verticalCenter: parent.verticalCenter
-                        onPaint: {
-                            var ctx = getContext("2d")
-                            ctx.clearRect(0, 0, width, height)
-                            ctx.strokeStyle = primaryLight
-                            ctx.lineWidth = 1.4
-                            ctx.lineCap = "round"
-                            ctx.beginPath()
-                            ctx.moveTo(1.5, 2); ctx.lineTo(1.5, 9)
-                            ctx.moveTo(4.5, 2); ctx.lineTo(4.5, 9)
-                            ctx.moveTo(7.5, 2); ctx.lineTo(7.5, 9)
-                            ctx.moveTo(10, 2); ctx.lineTo(10, 9)
-                            ctx.stroke()
-                        }
                     }
 
                     Text {
@@ -1178,7 +1105,7 @@ Rectangle {
                         text: controller && controller.video.videoPartModel()
                               ? controller.video.videoPartModel().count + "P"
                               : ""
-                        color: "#64748b"
+                        color: Theme.textTertiary
                         font.family: Theme.fontFamily
                         font.pixelSize: 9
                         anchors.verticalCenter: parent.verticalCenter
@@ -1214,6 +1141,7 @@ Rectangle {
                             detailPage.savedPartListX = videoPartList.contentX
                             detailPage.savedPartIndex = index
                             if (controller.videoCid === model.cid) {
+                                detailPage._titleSheetIsPart = true
                                 detailPage.fullPartTitleText = model.part || ""
                                 detailPage.fullPartTitleVisible = true
                             } else {
@@ -1242,6 +1170,8 @@ Rectangle {
                     visible: !detailPage.detailContentReady
                     anchors.fill: parent
                     anchors.margins: 9
+                    smooth: true
+                    antialiasing: true
                     property int paintToken: detailPage.skeletonPaintToken
                     Component.onCompleted: requestPaint()
                     onPaintTokenChanged: requestPaint()
@@ -1288,32 +1218,11 @@ Rectangle {
 
                     Row {
                         spacing: 5
-                        height: 11
+                        height: 12
 
-                        Canvas {
-                            width: 11
-                            height: 11
+                        Components.Glyph {
+                            width: 12; name: "book-open"; ink: Theme.primaryLight
                             anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                ctx.strokeStyle = primaryLight
-                                ctx.lineWidth = 1.2
-                                ctx.lineCap = "round"
-                                ctx.lineJoin = "round"
-                                ctx.beginPath()
-                                ctx.moveTo(2, 1); ctx.lineTo(7, 1)
-                                ctx.lineTo(10, 4); ctx.lineTo(10, 10)
-                                ctx.lineTo(2, 10); ctx.closePath()
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.moveTo(7, 1); ctx.lineTo(7, 4); ctx.lineTo(10, 4)
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.moveTo(4, 6); ctx.lineTo(8, 6)
-                                ctx.moveTo(4, 8); ctx.lineTo(8, 8)
-                                ctx.stroke()
-                            }
                         }
 
                         Text {
@@ -1329,7 +1238,7 @@ Rectangle {
                             text: detailPage.bvid && detailPage.bvid.length > 0
                                   ? "· " + detailPage.bvid
                                   : ""
-                            color: "#64748b"
+                            color: Theme.textTertiary
                             font.family: Theme.fontFamily
                             font.pixelSize: 9
                             anchors.verticalCenter: parent.verticalCenter
@@ -1378,7 +1287,7 @@ Rectangle {
                                 return desc ? desc + "<br>" + tagLine : tagLine
                             }
                             textFormat: Text.RichText
-                            color: "#94a3b8"
+                            color: Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
                             wrapMode: Text.Wrap
@@ -1394,8 +1303,9 @@ Rectangle {
                 id: seasonEntryCard
                 width: parent.width - 16
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: controller && controller.videoSeasonId > 0
+                visible: detailPage.detailContentReady && controller && controller.videoSeasonId > 0
                 height: visible ? 42 : 0
+                clip: true
                 radius: 10
                 color: seasonEntryArea.pressed ? Qt.rgba(0.23, 0.51, 0.96, 0.16) : surfaceColor
                 border.color: seasonEntryArea.pressed ? Qt.rgba(0.38, 0.70, 1.0, 0.36) : surfaceBorder
@@ -1414,6 +1324,7 @@ Rectangle {
                         width: 24
                         height: 24
                         radius: 12
+                        antialiasing: true
                         color: Qt.rgba(0.23, 0.51, 0.96, 0.16)
                         border.color: Qt.rgba(0.38, 0.70, 1.0, 0.24)
                         border.width: 1
@@ -1427,7 +1338,8 @@ Rectangle {
                             Rectangle {
                                 width: 8
                                 height: 8
-                                radius: 1.8
+                                radius: 2
+                                antialiasing: true
                                 color: "transparent"
                                 border.color: primaryLight
                                 border.width: 1
@@ -1437,7 +1349,8 @@ Rectangle {
                             Rectangle {
                                 width: 8
                                 height: 8
-                                radius: 1.8
+                                radius: 2
+                                antialiasing: true
                                 color: primaryLight
                                 x: 4
                                 y: 0
@@ -1453,7 +1366,7 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: "合集·" + (controller && controller.videoSeasonTitle ? controller.videoSeasonTitle : "合集")
-                            color: "#f1f5f9"
+                            color: Theme.bright
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             font.bold: true
@@ -1465,19 +1378,17 @@ Rectangle {
                             text: controller && controller.videoSeasonTotal > 0
                                   ? "共 " + controller.videoSeasonTotal + " 个视频"
                                   : "点击查看合集视频"
-                            color: "#94a3b8"
+                            color: Theme.textSecondary
                             font.family: Theme.fontFamily
                             font.pixelSize: 9
                             elide: Text.ElideRight
                         }
                     }
 
-                    Text {
-                        text: "›"
-                        color: primaryLight
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 18
-                        font.bold: true
+                    Components.Glyph {
+                        width: 14
+                        name: "chevron-right"
+                        ink: Theme.detailAccentLight
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -1516,8 +1427,8 @@ Rectangle {
                     width: parent.width
                     height: 42
                     radius: 10
-                    color: relatedArea.pressed ? Qt.rgba(0.55, 0.36, 0.96, 0.17) : surfaceColor
-                    border.color: relatedArea.pressed ? Qt.rgba(0.78, 0.68, 1.0, 0.38) : surfaceBorder
+                    color: relatedArea.pressed ? Theme.bgCardHover : surfaceColor
+                    border.color: relatedArea.pressed ? Theme.accentLine : surfaceBorder
                     border.width: 1
 
                     Behavior on color { ColorAnimation { duration: 120 } }
@@ -1529,30 +1440,9 @@ Rectangle {
                         anchors.rightMargin: 10
                         spacing: 8
 
-                        Canvas {
-                            width: 24
-                            height: 24
+                        Components.Glyph {
+                            width: 22; name: "clapperboard"; ink: Theme.primaryLight
                             anchors.verticalCenter: parent.verticalCenter
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-
-                                ctx.strokeStyle = "rgba(96,165,250,0.58)"
-                                ctx.lineWidth = 1.5
-                                ctx.lineCap = "round"
-                                ctx.lineJoin = "round"
-                                ctx.beginPath()
-                                ctx.arc(12, 12, 9, 0, Math.PI * 2)
-                                ctx.stroke()
-
-                                ctx.fillStyle = primaryLight
-                                ctx.beginPath()
-                                ctx.moveTo(10, 8)
-                                ctx.lineTo(16, 12)
-                                ctx.lineTo(10, 16)
-                                ctx.closePath()
-                                ctx.fill()
-                            }
                         }
 
                         Column {
@@ -1563,7 +1453,7 @@ Rectangle {
                             Text {
                                 width: parent.width
                                 text: "更多推荐"
-                                color: "#f1f5f9"
+                                color: Theme.bright
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: true
@@ -1577,32 +1467,18 @@ Rectangle {
                                       : (relatedSection.relatedModel && relatedSection.relatedModel.count > 0
                                          ? "为你找到 " + relatedSection.relatedModel.count + " 个相关视频"
                                          : (detailPage.relatedExpanded ? "暂无推荐" : "点击加载相关视频"))
-                                color: "#94a3b8"
+                                color: Theme.textSecondary
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 9
                                 elide: Text.ElideRight
                             }
                         }
 
-                        Canvas {
-                            width: 14
-                            height: 14
+                        Components.Glyph {
+                            width: 14; name: "chevron-right"; ink: Theme.primaryLight
                             anchors.verticalCenter: parent.verticalCenter
                             rotation: detailPage.relatedExpanded ? 90 : 0
                             Behavior on rotation { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                ctx.strokeStyle = primaryLight
-                                ctx.lineWidth = 2
-                                ctx.lineCap = "round"
-                                ctx.lineJoin = "round"
-                                ctx.beginPath()
-                                ctx.moveTo(5, 3)
-                                ctx.lineTo(9, 7)
-                                ctx.lineTo(5, 11)
-                                ctx.stroke()
-                            }
                         }
                     }
 
@@ -1611,14 +1487,11 @@ Rectangle {
                         anchors.fill: parent
                         onClicked: {
                             if (!controller || controller.videoBvid !== detailPage.bvid) return
-                            detailPage.relatedExpanded = true
                             var model = relatedSection.relatedModel
-                            if (model && (model.count > 0 || model.loading)) return
-                            Qt.callLater(function() {
-                                if (controller && controller.videoBvid === detailPage.bvid) {
-                                    controller.season.fetchRelatedVideos()
-                                }
-                            })
+                            if (!model || (model.count === 0 && !model.loading)) {
+                                controller.season.fetchRelatedVideos()
+                            }
+                            detailPage.relatedExpanded = true
                         }
                     }
                 }
@@ -1651,7 +1524,7 @@ Rectangle {
                             videoTitle: model.title || ""
                             coverUrl: model.pic || ""
                             imageActive: detailPage.relatedImagesActive
-                            preferOffscreenPlaceholder: true
+                            preferOffscreenPlaceholder: controller && controller.videoCardOffscreenPlaceholderEnabled
                             upName: model.ownerName || ""
                             viewCount: model.views || ""
                             durationText: model.durationText || ""
@@ -1687,7 +1560,7 @@ Rectangle {
                         visible: relatedSection.relatedModel && !relatedSection.relatedModel.loading && relatedSection.relatedModel.count === 0
                         anchors.centerIn: parent
                         text: "暂无推荐"
-                        color: "#64748b"
+                        color: Theme.textTertiary
                         font.family: Theme.fontFamily
                         font.pixelSize: 9
                     }
@@ -1703,281 +1576,80 @@ Rectangle {
     }
 
     // ═══════════════════════════════════════════════════════════
-    // ActionButton 组件 - 主操作按钮（图标在上、文本在下）
+    // ActionButton 组件 - 主操作按钮（图标与数量并排）
     // ═══════════════════════════════════════════════════════════
-    component ActionButton: Rectangle {
-        id: actionBtn
+    component ActionButton: Components.Action {
         property string iconType: ""
-        property string label: ""
         property bool active: false
-        property color activeColor: "#f472b6"
+        property color activeColor: Theme.primaryLight
+        readonly property bool tripleAction: iconType === "like" || iconType === "coin" || iconType === "star"
         signal triggered()
-
-        height: 36
-        radius: 8
-        color: active
-               ? Qt.rgba(activeColor.r, activeColor.g, activeColor.b, 0.18)
-               : (actionArea.pressed ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.05))
-        border.color: active
-                      ? Qt.rgba(activeColor.r, activeColor.g, activeColor.b, 0.55)
-                      : Qt.rgba(1, 1, 1, 0.08)
-        border.width: 1
-
-        scale: actionArea.pressed ? 0.92 : 1.0
-        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: 120 } }
-        Behavior on border.color { ColorAnimation { duration: 120 } }
-
-        Column {
-            anchors.centerIn: parent
-            spacing: 2
-
-            Canvas {
-                id: actIcon
-                width: 14
-                height: 14
-                anchors.horizontalCenter: parent.horizontalCenter
-                property bool _active: actionBtn.active
-                property color _activeColor: actionBtn.activeColor
-                property string _type: actionBtn.iconType
-                on_ActiveChanged: requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    var col = _active ? _activeColor : "#cbd5e1"
-
-                    if (_type === "like") {
-                        ctx.save()
-                        ctx.scale(width / 11, height / 11)
-                        ctx.strokeStyle = col
-                        ctx.lineWidth = 1.4
-                        ctx.lineCap = "round"
-                        ctx.lineJoin = "round"
-                        ctx.beginPath()
-                        ctx.moveTo(2, 5.3)
-                        ctx.lineTo(4.2, 5.3)
-                        ctx.lineTo(5.6, 2.4)
-                        ctx.quadraticCurveTo(6.2, 1.4, 7.0, 2.0)
-                        ctx.lineTo(6.6, 5.0)
-                        ctx.lineTo(9.4, 5.0)
-                        ctx.lineTo(8.4, 9.1)
-                        ctx.lineTo(4.0, 9.1)
-                        ctx.lineTo(2.0, 8.2)
-                        ctx.closePath()
-                        ctx.stroke()
-                        ctx.restore()
-                    } else if (_type === "coin") {
-                        ctx.strokeStyle = col
-                        ctx.lineWidth = 1.4
-                        ctx.beginPath()
-                        ctx.arc(7, 7, 6, 0, Math.PI * 2)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.arc(7, 7, 3, 0, Math.PI * 2)
-                        ctx.stroke()
-                    } else if (_type === "star") {
-                        ctx.fillStyle = col
-                        ctx.beginPath()
-                        var cx = 7, cy = 7, outerR = 6.5, innerR = 2.6
-                        for (var i = 0; i < 5; i++) {
-                            var oA = (i * 72 - 90) * Math.PI / 180
-                            var iA = ((i * 72) + 36 - 90) * Math.PI / 180
-                            if (i === 0) ctx.moveTo(cx + outerR * Math.cos(oA), cy + outerR * Math.sin(oA))
-                            else ctx.lineTo(cx + outerR * Math.cos(oA), cy + outerR * Math.sin(oA))
-                            ctx.lineTo(cx + innerR * Math.cos(iA), cy + innerR * Math.sin(iA))
-                        }
-                        ctx.closePath()
-                        ctx.fill()
-                    } else if (_type === "watchlater") {
-                        ctx.strokeStyle = col
-                        ctx.lineWidth = 1.4
-                        ctx.lineCap = "round"
-                        ctx.beginPath()
-                        ctx.arc(7, 7, 5.5, 0, Math.PI * 2)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.moveTo(7, 7); ctx.lineTo(7, 4.2)
-                        ctx.moveTo(7, 7); ctx.lineTo(9.7, 8.4)
-                        ctx.stroke()
-                    }
-                }
-            }
-
-            Text {
-                text: actionBtn.label
-                color: actionBtn.active ? actionBtn.activeColor : "#cbd5e1"
-                font.family: Theme.fontFamily
-                font.pixelSize: 9
-                font.bold: actionBtn.active
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
-        }
-
-        MouseArea {
-            id: actionArea
-            anchors.fill: parent
-            onClicked: actionBtn.triggered()
-        }
+        height: 32
+        icon: ({ like: "thumbs-up", coin: "coin", star: "star", watchlater: "clock-fading" })[iconType] || ""
+        iconSize: 18
+        textSize: 10
+        selected: active
+        iconFilled: active && (iconType === "like" || iconType === "star")
+        ink: active ? (tripleAction ? Theme.biliPink : activeColor) : Theme.textSecondary
+        color: pressed ? Theme.border : active ? (tripleAction ? Theme.biliPinkTint
+                                                              : Theme.accentTint) : Theme.bgSecondary
+        border.color: active ? (tripleAction ? Theme.biliPinkLine
+                                           : Theme.accentLine) : "transparent"
+        Accessible.name: (({ like: "点赞", coin: "投币", star: "收藏", watchlater: "稍后再看" })[iconType] || "")
+                         + (active ? "，已选中" : "") + "，" + label
+        onClicked: triggered()
     }
 
     // ═══════════════════════════════════════════════════════════
     // ToolButton 组件 - 工具按钮（图标 + 横向文本）
     // ═══════════════════════════════════════════════════════════
-    component ToolButton: Rectangle {
-        id: toolBtn
+    component ToolButton: Components.Action {
         property string iconType: ""
-        property string label: ""
-        property bool holdEnabled: false
         signal triggered()
-        signal longPressed()
+        height: 26
+        icon: ({ comment: "messages-square", download: "download", subtitle: "captions" })[iconType] || ""
+        iconSize: 14
+        textSize: 10
+        onClicked: triggered()
+    }
 
-        height: 24
-        radius: 12
-        color: toolArea.pressed ? primaryDark : primaryColor
-        scale: toolArea.pressed ? 0.92 : 1.0
-        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: 100 } }
+    // ═══════════════════════════════════════════════════════════
+    // 完整标题弹出层（视频标题 / 分集标题共用统一弹出壳）
+    // ═══════════════════════════════════════════════════════════
+    Components.PopupSheet {
+        id: fullTitleSheet
+        objectName: "fullTitleSheet"
+        z: 200
+        open: detailPage.fullTitleVisible || detailPage.fullPartTitleVisible
+        cardWidth: 268
+        icon: detailPage._titleSheetIsPart ? "list-video" : "clapperboard"
+        title: detailPage._titleSheetIsPart ? "分集标题" : "视频标题"
+        subtitle: !detailPage._titleSheetIsPart && detailPage.bvid.length > 0 ? detailPage.bvid : ""
+        onClosed: {
+            detailPage.fullTitleVisible = false
+            detailPage.fullPartTitleVisible = false
+        }
 
-        Row {
-            anchors.centerIn: parent
-            spacing: 4
-
-            Canvas {
-                width: 11
-                height: 11
-                anchors.verticalCenter: parent.verticalCenter
-                property string _type: toolBtn.iconType
-
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = "white"
-                    ctx.fillStyle = "white"
-                    ctx.lineWidth = 1.2
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-
-                    if (_type === "comment") {
-                        ctx.beginPath()
-                        ctx.moveTo(2, 1.5)
-                        ctx.lineTo(9, 1.5)
-                        ctx.quadraticCurveTo(10.5, 1.5, 10.5, 3)
-                        ctx.lineTo(10.5, 6.5)
-                        ctx.quadraticCurveTo(10.5, 8, 9, 8)
-                        ctx.lineTo(5, 8)
-                        ctx.lineTo(2.5, 10.2)
-                        ctx.lineTo(2.5, 8)
-                        ctx.quadraticCurveTo(0.5, 8, 0.5, 6.5)
-                        ctx.lineTo(0.5, 3)
-                        ctx.quadraticCurveTo(0.5, 1.5, 2, 1.5)
-                        ctx.closePath()
-                        ctx.stroke()
-                    } else if (_type === "download") {
-                        ctx.beginPath()
-                        ctx.moveTo(5.5, 1); ctx.lineTo(5.5, 7.2)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.moveTo(2.5, 4.8); ctx.lineTo(5.5, 7.8); ctx.lineTo(8.5, 4.8)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.moveTo(1, 10); ctx.lineTo(10, 10)
-                        ctx.stroke()
-                    } else if (_type === "subtitle") {
-                        ctx.beginPath()
-                        ctx.rect(0.5, 2, 10, 7)
-                        ctx.stroke()
-                        ctx.beginPath()
-                        ctx.moveTo(2, 5); ctx.lineTo(4, 5)
-                        ctx.moveTo(5, 5); ctx.lineTo(8.5, 5)
-                        ctx.moveTo(2, 7); ctx.lineTo(5, 7)
-                        ctx.moveTo(6, 7); ctx.lineTo(8.5, 7)
-                        ctx.stroke()
-                    }
-                }
-            }
+        Flickable {
+            width: parent.width
+            height: Math.min(96, Math.max(24, fullTitleContent.implicitHeight))
+            contentHeight: fullTitleContent.implicitHeight
+            flickableDirection: Flickable.VerticalFlick
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
 
             Text {
-                text: toolBtn.label
-                color: "white"
+                id: fullTitleContent
+                width: parent.width
+                text: detailPage._titleSheetIsPart
+                      ? detailPage.fullPartTitleText
+                      : (controller ? controller.videoTitle : "")
+                color: Theme.bright
                 font.family: Theme.fontFamily
-                font.pixelSize: 8
-                font.bold: true
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, toolBtn.width - 24)
+                font.pixelSize: Theme.fontMedium
+                wrapMode: Text.Wrap
+                lineHeight: 1.35
             }
-        }
-
-        MouseArea {
-            id: toolArea
-            anchors.fill: parent
-            pressAndHoldInterval: 550
-            property bool holdTriggered: false
-            onPressed: holdTriggered = false
-            onPressAndHold: {
-                if (!toolBtn.holdEnabled) { mouse.accepted = false; return }
-                holdTriggered = true
-                toolBtn.longPressed()
-            }
-            onClicked: if (!holdTriggered) toolBtn.triggered()
-        }
-    }
-
-    // ═══════════════════════════════════════════════════════════
-    // 全屏标题浮层
-    // ═══════════════════════════════════════════════════════════
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.82)
-        z: 200
-        visible: detailPage.fullTitleVisible
-
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
-
-        Text {
-            anchors.centerIn: parent
-            width: parent.width - 40
-            text: controller ? controller.videoTitle : ""
-            color: "white"
-            font.family: Theme.fontFamily
-            font.pixelSize: 14
-            font.bold: true
-            wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignHCenter
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: detailPage.fullTitleVisible = false
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.82)
-        z: 201
-        visible: detailPage.fullPartTitleVisible
-
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
-
-        Text {
-            anchors.centerIn: parent
-            width: parent.width - 40
-            text: detailPage.fullPartTitleText
-            color: "white"
-            font.family: Theme.fontFamily
-            font.pixelSize: 14
-            font.bold: true
-            wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignHCenter
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: detailPage.fullPartTitleVisible = false
         }
     }
 
@@ -1990,161 +1662,169 @@ Rectangle {
         asynchronous: true
         property bool initialized: false
         active: detailPage.subtitlePickerVisible || initialized
-        visible: detailPage.subtitlePickerVisible && status === Loader.Ready
+        visible: status === Loader.Ready && !!item && item.showing
         z: 94
         onLoaded: initialized = true
         sourceComponent: Component {
-            Item {
-                id: subtitlePickerOverlay
-                anchors.fill: parent
-                visible: detailPage.subtitlePickerVisible
-                z: 94
+            Components.PopupSheet {
+                id: subtitlePickerSheet
+                objectName: "subtitlePickerSheet"
+                open: detailPage.subtitlePickerVisible
+                cardWidth: 236
+                cardHeight: 148
+                icon: "captions"
+                title: "选择字幕"
+                subtitle: controller && controller.subtitleList && controller.subtitleList.length > 0
+                          ? (controller.subtitleList.length + " 项") : ""
+                onClosed: detailPage.subtitlePickerVisible = false
 
-                Rectangle {
+                ListView {
+                    id: subtitleListDialog
                     anchors.fill: parent
-                    color: Qt.rgba(0, 0, 0, 0.55)
-                }
+                    model: controller ? controller.subtitleList : []
+                    clip: true
+                    spacing: 4
+                    boundsBehavior: Flickable.StopAtBounds
 
-                Rectangle {
-                    id: subtitlePickerDialog
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 40, 220)
-                    height: Math.min(parent.height - 20, 145)
-                    radius: 10
-                    color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
-                    border.color: Qt.rgba(1, 1, 1, 0.12)
-                    border.width: 1
-                    z: 2
+                    header: Item {
+                        width: subtitleListDialog.width
+                        height: 34
+                        readonly property bool noneSelected: !controller || controller.selectedSubtitleId <= 0
 
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 6
+                        Rectangle {
+                            objectName: "subtitleOptionNone"
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 30
+                            radius: 8
+                            color: noSubArea.pressed ? Theme.border
+                                 : parent.noneSelected ? Theme.accentTint : Theme.bgTertiary
+                            border.color: parent.noneSelected ? Theme.accentLine : "transparent"
+                            border.width: 1
+                            scale: noSubArea.pressed ? 0.97 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 95 } }
 
-                        Text {
-                            text: "选择字幕"
-                            color: "white"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: true
-                            anchors.horizontalCenter: parent.horizontalCenter
-                        }
-
-                        Text {
-                            text: "当前字幕已选中 ✅"
-                            visible: controller && controller.selectedSubtitleId > 0
-                            color: "#9ae6b4"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 9
-                            anchors.horizontalCenter: parent.horizontalCenter
-                        }
-
-                        ListView {
-                            id: subtitleListDialog
-                            width: parent.width
-                            height: parent.height - 30
-                            model: controller ? controller.subtitleList : []
-                            clip: true
-                            spacing: 4
-                            z: 3
+                            Components.Glyph {
+                                anchors.left: parent.left
+                                anchors.leftMargin: 9
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14
+                                name: parent.parent.noneSelected ? "check" : "circle"
+                                ink: parent.parent.noneSelected ? Theme.primaryLight : Theme.textTertiary
+                            }
 
                             Text {
-                                anchors.centerIn: parent
-                                text: "没有字幕"
-                                visible: !controller || controller.subtitleList.length === 0
-                                color: "#94a3b8"
+                                anchors.left: parent.left
+                                anchors.leftMargin: 28
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "不使用字幕"
+                                color: parent.parent.noneSelected ? Theme.bright : Theme.textPrimary
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
+                                font.weight: parent.parent.noneSelected ? Font.Medium : Font.Normal
+                                elide: Text.ElideRight
                             }
 
-                            header: Item {
-                                width: subtitleListDialog.width
-                                height: 42
-
-                                Rectangle {
-                                    anchors.top: parent.top
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    height: 30
-                                    radius: 6
-                                    color: noSubArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
-
-                                    scale: noSubArea.pressed ? 0.92 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                    Behavior on color { ColorAnimation { duration: 100 } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        width: parent.width - 12
-                                        text: "不使用字幕"
-                                        color: "white"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        elide: Text.ElideRight
-                                        horizontalAlignment: Text.AlignHCenter
-                                    }
-
-                                    MouseArea {
-                                        id: noSubArea
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            if (controller) controller.playback.clearSelectedSubtitle();
-                                            detailPage.subtitlePickerVisible = false;
-                                        }
-                                    }
-                                }
-                            }
-
-                            delegate: Rectangle {
-                                width: subtitleListDialog.width
-                                height: 34
-                                radius: 6
-                                color: subChooseArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
-
-                                scale: subChooseArea.pressed ? 0.92 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                Behavior on color { ColorAnimation { duration: 100 } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 12
-                                    text: {
-                                        var label = modelData.lan_doc || modelData.lan || ("字幕" + (index + 1));
-                                        var subtitleId = modelData.subtitleId || modelData.id || 0;
-                                        if (controller && controller.selectedSubtitleId === subtitleId) {
-                                            return label + " ✅";
-                                        }
-                                        return label;
-                                    }
-                                    color: "white"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    elide: Text.ElideRight
-                                    horizontalAlignment: Text.AlignHCenter
-                                }
-
-                                MouseArea {
-                                    id: subChooseArea
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        if (controller) {
-                                            var label = modelData.lan_doc || modelData.lan || ("字幕" + (index + 1));
-                                            controller.playback.selectSubtitle(modelData.subtitleId || modelData.id || 0, label);
-                                        }
-                                        detailPage.subtitlePickerVisible = false;
-                                    }
+                            MouseArea {
+                                id: noSubArea
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (controller) controller.playback.clearSelectedSubtitle()
+                                    detailPage.subtitlePickerVisible = false
                                 }
                             }
                         }
                     }
-                }
 
-                MouseArea {
-                    anchors.fill: parent
-                    z: 1
-                    onClicked: {
-                        if (!subtitlePickerDialog.contains(mapToItem(subtitlePickerDialog, mouse.x, mouse.y))) {
-                            detailPage.subtitlePickerVisible = false;
+                    footer: Item {
+                        width: subtitleListDialog.width
+                        readonly property bool noSubs: !controller || !controller.subtitleList || controller.subtitleList.length === 0
+                        visible: noSubs
+                        height: noSubs ? 44 : 0
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "该视频暂无外挂字幕"
+                            color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 9
+                        }
+                    }
+
+                    delegate: Rectangle {
+                        objectName: "subtitleOption_" + index
+                        width: subtitleListDialog.width
+                        height: 30
+                        radius: 8
+                        readonly property var subtitleId: modelData.subtitleId || modelData.id || 0
+                        readonly property bool isSelected: !!controller && subtitleId > 0 && controller.selectedSubtitleId === subtitleId
+                        readonly property bool isAi: String(modelData.lan || "").indexOf("ai-") === 0
+                        color: subChooseArea.pressed ? Theme.border
+                             : isSelected ? Theme.accentTint : Theme.bgTertiary
+                        border.color: isSelected ? Theme.accentLine : "transparent"
+                        border.width: 1
+                        scale: subChooseArea.pressed ? 0.97 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 95 } }
+
+                        Components.Glyph {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            name: parent.isSelected ? "check" : "captions"
+                            ink: parent.isSelected ? Theme.primaryLight : Theme.textSecondary
+                        }
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 28
+                            anchors.right: aiTag.visible ? aiTag.left : parent.right
+                            anchors.rightMargin: aiTag.visible ? 6 : 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.lan_doc || modelData.lan || ("字幕 " + (index + 1))
+                            color: parent.isSelected ? Theme.bright : Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: parent.isSelected ? Font.Medium : Font.Normal
+                            elide: Text.ElideRight
+                        }
+
+                        Rectangle {
+                            id: aiTag
+                            visible: parent.isAi
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22
+                            height: 14
+                            radius: 4
+                            color: Theme.bgSecondary
+                            border.color: Theme.border
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "AI"
+                                color: Theme.textTertiary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 8
+                            }
+                        }
+
+                        MouseArea {
+                            id: subChooseArea
+                            anchors.fill: parent
+                            onClicked: {
+                                if (controller) {
+                                    var label = modelData.lan_doc || modelData.lan || ("字幕 " + (index + 1))
+                                    controller.playback.selectSubtitle(parent.subtitleId, label)
+                                }
+                                detailPage.subtitlePickerVisible = false
+                            }
                         }
                     }
                 }
@@ -2161,138 +1841,145 @@ Rectangle {
         asynchronous: true
         property bool initialized: false
         active: detailPage.coinPickerVisible || initialized
-        visible: detailPage.coinPickerVisible && status === Loader.Ready
+        visible: status === Loader.Ready && !!item && item.showing
         z: 95
         onLoaded: initialized = true
         sourceComponent: Component {
-            Item {
-                id: coinPickerOverlay
-                anchors.fill: parent
-                visible: detailPage.coinPickerVisible
-                z: 95
+            Components.PopupSheet {
+                id: coinPickerSheet
+                objectName: "coinPickerSheet"
+                open: detailPage.coinPickerVisible
+                cardWidth: 222
+                icon: "coin"
+                title: "投币支持"
+                subtitle: controller && controller.loggedIn && controller.userCoins !== undefined
+                          ? ("硬币 " + controller.userCoins) : ""
+                onClosed: detailPage.coinPickerVisible = false
 
-                Rectangle {
-                    anchors.fill: parent
-                    color: Qt.rgba(0, 0, 0, 0.55)
-                }
+                Column {
+                    width: parent.width
+                    spacing: 6
 
-                Rectangle {
-                    id: coinPickerDialog
-                    anchors.centerIn: parent
-                    width: 150
-                    height: 110
-                    radius: 10
-                    color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
-                    border.color: Qt.rgba(1, 1, 1, 0.12)
-                    border.width: 1
-                    z: 2
+                    Row {
+                        width: parent.width
+                        spacing: 6
 
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
+                        Repeater {
+                            model: [1, 2]
 
-                        Text {
-                            text: "选择投币数量"
-                            color: "white"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: true
-                            anchors.horizontalCenter: parent.horizontalCenter
-                        }
+                            Rectangle {
+                                id: coinOptionCard
+                                objectName: "coinOption_" + modelData
+                                width: (parent.width - 6) / 2
+                                height: 54
+                                radius: 9
+                                color: coinChooseArea.pressed ? Theme.accentTint : Theme.bgTertiary
+                                border.color: coinChooseArea.pressed ? Theme.accentLine : Theme.border
+                                border.width: 1
+                                scale: coinChooseArea.pressed ? 0.95 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 95 } }
+                                Behavior on border.color { ColorAnimation { duration: 95 } }
 
-                        Rectangle {
-                            width: parent.width
-                            height: 22
-                            radius: 6
-                            color: coinLikeArea.pressed ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
-
-                            scale: coinLikeArea.pressed ? 0.92 : 1.0
-                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 100 } }
-
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                Rectangle {
-                                    width: 12
-                                    height: 12
-                                    radius: 3
-                                    color: detailPage.coinSelectLike ? primaryColor : "transparent"
-                                    border.color: detailPage.coinSelectLike ? primaryColor : Qt.rgba(1, 1, 1, 0.35)
-                                    border.width: 1
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: detailPage.coinSelectLike ? "✓" : ""
-                                        color: "white"
-                                        font.pixelSize: 8
-                                        font.bold: true
-                                    }
+                                Components.Glyph {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: modelData > 1 ? 7 : 8
+                                    width: modelData > 1 ? 24 : 22
+                                    name: modelData > 1 ? "coins" : "coin"
+                                    ink: Theme.primaryLight
                                 }
 
                                 Text {
-                                    text: "同时点赞"
-                                    color: "#cbd5e1"
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    y: 34
+                                    text: modelData + " 枚硬币"
+                                    color: Theme.bright
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
+                                    font.weight: Font.Medium
+                                    horizontalAlignment: Text.AlignHCenter
                                 }
-                            }
 
-                            MouseArea {
-                                id: coinLikeArea
-                                anchors.fill: parent
-                                onClicked: detailPage.coinSelectLike = !detailPage.coinSelectLike
-                            }
-                        }
-
-                        Row {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 10
-
-                            Repeater {
-                                model: [1, 2]
-
-                                Rectangle {
-                                    width: 44
-                                    height: 28
-                                    radius: 6
-                                    color: coinChooseArea.pressed ? primaryDark : primaryColor
-
-                                    scale: coinChooseArea.pressed ? 0.9 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                    Behavior on color { ColorAnimation { duration: 100 } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData + "币"
-                                        color: "white"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                    }
-
-                                    MouseArea {
-                                        id: coinChooseArea
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            if (controller) controller.favorite.addCoin(modelData, detailPage.coinSelectLike)
-                                            detailPage.coinPickerVisible = false
-                                        }
+                                MouseArea {
+                                    id: coinChooseArea
+                                    anchors.fill: parent
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: "投 " + modelData + " 枚硬币"
+                                    onClicked: {
+                                        if (controller) controller.favorite.addCoin(modelData, detailPage.coinSelectLike)
+                                        detailPage.coinPickerVisible = false
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                MouseArea {
-                    anchors.fill: parent
-                    z: 1
-                    onClicked: {
-                        if (!coinPickerDialog.contains(mapToItem(coinPickerDialog, mouse.x, mouse.y))) {
-                            detailPage.coinPickerVisible = false
+                    Rectangle {
+                        objectName: "coinAlsoLikeToggle"
+                        width: parent.width
+                        height: 26
+                        radius: 8
+                        color: coinLikeArea.pressed
+                               ? Theme.border
+                               : (detailPage.coinSelectLike ? Theme.accentTint : Theme.bgTertiary)
+                        border.color: detailPage.coinSelectLike ? Theme.accentLine : "transparent"
+                        border.width: 1
+                        scale: coinLikeArea.pressed ? 0.97 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 95 } }
+
+                        Row {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Components.Glyph {
+                                width: 13
+                                name: "thumbs-up"
+                                filled: detailPage.coinSelectLike
+                                ink: detailPage.coinSelectLike ? Theme.primaryLight : Theme.textTertiary
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Text {
+                                text: "同时点赞视频"
+                                color: detailPage.coinSelectLike ? Theme.textPrimary : Theme.textSecondary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            height: 14
+                            radius: 4
+                            color: detailPage.coinSelectLike ? Theme.primary : "transparent"
+                            border.color: detailPage.coinSelectLike ? Theme.primary : Theme.borderLight
+                            border.width: 1
+                            Behavior on color { ColorAnimation { duration: 110 } }
+
+                            Components.Glyph {
+                                anchors.centerIn: parent
+                                width: 10
+                                name: "check"
+                                ink: Theme.textOnPrimary
+                                visible: detailPage.coinSelectLike
+                            }
+                        }
+
+                        MouseArea {
+                            id: coinLikeArea
+                            anchors.fill: parent
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.name: "同时点赞视频"
+                            Accessible.checked: detailPage.coinSelectLike
+                            onClicked: detailPage.coinSelectLike = !detailPage.coinSelectLike
                         }
                     }
                 }
@@ -2309,96 +1996,133 @@ Rectangle {
         asynchronous: true
         property bool initialized: false
         active: detailPage.favoritePickerVisible || initialized
-        visible: detailPage.favoritePickerVisible && status === Loader.Ready
+        visible: status === Loader.Ready && !!item && item.showing
         z: 95
         onLoaded: initialized = true
         sourceComponent: Component {
-            Item {
-                id: favoritePickerOverlay
-                anchors.fill: parent
-                visible: detailPage.favoritePickerVisible
-                z: 95
+            Components.PopupSheet {
+                id: favoritePickerSheet
+                objectName: "favoritePickerSheet"
+                readonly property var folderModel: controller && controller.favorite
+                                                   ? controller.favorite.favoriteFolderModel() : null
+                readonly property int folderCount: !folderModel ? 0
+                                                 : (folderModel.count !== undefined ? folderModel.count
+                                                    : (folderModel.length !== undefined ? folderModel.length : 0))
+                open: detailPage.favoritePickerVisible
+                cardWidth: 236
+                cardHeight: 148
+                icon: "star"
+                title: "收藏到"
+                subtitle: folderCount > 0 ? (folderCount + " 个") : ""
+                onClosed: detailPage.favoritePickerVisible = false
 
-                Rectangle {
+                ListView {
+                    id: favoriteFolderListDialog
                     anchors.fill: parent
-                    color: Qt.rgba(0, 0, 0, 0.55)
-                }
+                    model: favoritePickerSheet.folderModel
+                    clip: true
+                    spacing: 4
+                    boundsBehavior: Flickable.StopAtBounds
+                    visible: count > 0
 
-                Rectangle {
-                    id: favoritePickerDialog
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 40, 220)
-                    height: Math.min(parent.height - 20, 145)
-                    radius: 10
-                    color: Qt.rgba(0.08, 0.1, 0.14, 0.98)
-                    border.color: Qt.rgba(1, 1, 1, 0.12)
-                    border.width: 1
-                    z: 2
+                    delegate: Rectangle {
+                        objectName: "favoriteFolderOption_" + index
+                        width: favoriteFolderListDialog.width
+                        height: 32
+                        radius: 8
+                        color: favChooseArea.pressed ? Theme.accentTint : Theme.bgTertiary
+                        border.color: favChooseArea.pressed ? Theme.accentLine : "transparent"
+                        border.width: 1
+                        scale: favChooseArea.pressed ? 0.97 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Behavior on color { ColorAnimation { duration: 95 } }
 
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 6
+                        readonly property var folderId: (typeof model !== "undefined" && model.id !== undefined)
+                                                        ? model.id
+                                                        : (modelData && modelData.id !== undefined ? modelData.id : 0)
+                        readonly property string folderTitle: (typeof model !== "undefined" && model.title !== undefined)
+                                                              ? model.title
+                                                              : (modelData && modelData.title ? modelData.title : "")
+                        readonly property int folderMediaCount: (typeof model !== "undefined" && model.mediaCount !== undefined)
+                                                                ? (model.mediaCount || 0)
+                                                                : (modelData && modelData.mediaCount ? modelData.mediaCount : 0)
 
-                        Text {
-                            text: "选择收藏夹"
-                            color: "white"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            font.bold: true
-                            anchors.horizontalCenter: parent.horizontalCenter
+                        Components.Glyph {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            name: "folder-open"
+                            ink: Theme.primaryLight
                         }
 
-                        ListView {
-                            id: favoriteFolderListDialog
-                            width: parent.width
-                            height: parent.height - 30
-                            model: controller ? controller.favorite.favoriteFolderModel() : null
-                            clip: true
-                            spacing: 4
-                            z: 3
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 28
+                            anchors.right: folderCountText.left
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.folderTitle || "默认收藏夹"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                        }
 
-                            delegate: Rectangle {
-                                width: favoriteFolderListDialog.width
-                                height: 34
-                                radius: 6
-                                color: favChooseArea.pressed ? Qt.rgba(1,1,1,0.12) : Qt.rgba(1,1,1,0.04)
+                        Text {
+                            id: folderCountText
+                            anchors.right: folderAddGlyph.left
+                            anchors.rightMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.folderMediaCount + " 项"
+                            color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 9
+                        }
 
-                                scale: favChooseArea.pressed ? 0.92 : 1.0
-                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                Behavior on color { ColorAnimation { duration: 100 } }
+                        Components.Glyph {
+                            id: folderAddGlyph
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 12
+                            name: "plus"
+                            ink: favChooseArea.pressed ? Theme.primaryLight : Theme.textTertiary
+                        }
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    width: parent.width - 12
-                                    text: model.title || "未命名收藏夹"
-                                    color: "white"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    elide: Text.ElideRight
-                                    horizontalAlignment: Text.AlignHCenter
-                                }
-
-                                MouseArea {
-                                    id: favChooseArea
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        if (controller) controller.favorite.toggleFavoriteTo(model.id)
-                                        detailPage.favoritePickerVisible = false
-                                    }
-                                }
+                        MouseArea {
+                            id: favChooseArea
+                            anchors.fill: parent
+                            onClicked: {
+                                if (controller) controller.favorite.toggleFavoriteTo(parent.folderId)
+                                detailPage.favoritePickerVisible = false
                             }
                         }
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    z: 1
-                    onClicked: {
-                        if (!favoritePickerDialog.contains(mapToItem(favoritePickerDialog, mouse.x, mouse.y))) {
-                            detailPage.favoritePickerVisible = false
-                        }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 6
+                    visible: favoriteFolderListDialog.count === 0
+
+                    Components.Glyph {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 18
+                        name: favoritePickerSheet.folderModel && favoritePickerSheet.folderModel.loading
+                              ? "loader-circle" : "folder-open"
+                        ink: favoritePickerSheet.folderModel && favoritePickerSheet.folderModel.loading
+                             ? Theme.primaryLight : Theme.textTertiary
+                        spinning: visible && !!(favoritePickerSheet.folderModel && favoritePickerSheet.folderModel.loading)
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: favoritePickerSheet.folderModel && favoritePickerSheet.folderModel.loading
+                              ? "正在加载收藏夹…" : "暂无可用收藏夹"
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
                     }
                 }
             }
@@ -2499,10 +2223,11 @@ Rectangle {
                 schedulePendingRefresh()
             }
         } else {
-            _heroImagesReady = false
             if (videoPartList) savedPartListX = videoPartList.contentX
             if (controller) savedPartCid = controller.videoCid || 0
-            captureLoadedDetailSnapshot()
+            if (!(rootRef && rootRef.isRetiring && rootRef.isRetiring("detail"))) {
+                captureLoadedDetailSnapshot()
+            }
         }
     }
 

@@ -54,6 +54,7 @@ private:
   void setWaitingState(DownloadTask &t) const;
   void resetPauseAfterRemoval();
   bool hasPublishedDownload(const DownloadTask &t, QString *errorOut) const;
+  bool removePublishedFiles(const DownloadTask &t, QString *errorOut) const;
   QString taskDir(const QString &id) const;
   static bool validTaskId(const QString &id);
 

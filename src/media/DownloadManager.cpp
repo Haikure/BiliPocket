@@ -118,6 +118,9 @@ bool BiliDownloadManager::loadDisk() {
       if (!validTaskId(t.id) || keep.contains(t.id)) continue;
       keep.insert(t.id);
       if (t.state == QLatin1String("deleting")) {
+        if (t.deleteOutput) {
+          removePublishedFiles(t, nullptr);
+        }
         QDir(taskDir(t.id)).removeRecursively();
         removed = removed || t.output.isEmpty();
         continue;
@@ -205,6 +208,50 @@ bool BiliDownloadManager::hasPublishedDownload(const DownloadTask &t, QString *e
   }
   Q_UNUSED(errorOut);
   return false;
+}
+
+bool BiliDownloadManager::removePublishedFiles(const DownloadTask &t, QString *errorOut) const {
+  const QDir outDir(m_outputDir);
+  const QString outDirAbs = QDir::cleanPath(QFileInfo(m_outputDir).absoluteFilePath());
+  const QString outDirCanon = outDir.canonicalPath();
+
+  auto removeSafeFile = [&](const QString &path) -> bool {
+    if (path.isEmpty()) return true;
+    const QFileInfo fi(path);
+    const QString parentAbs = QDir::cleanPath(fi.absolutePath());
+    const bool sameDir =
+        (parentAbs == outDirAbs) ||
+        (!outDirCanon.isEmpty() && QFileInfo(fi.absolutePath()).canonicalFilePath() == outDirCanon);
+    if (!sameDir) return true;
+    if ((fi.exists() || fi.isSymLink()) && !QFile::remove(fi.absoluteFilePath())) {
+      if (errorOut) *errorOut = QStringLiteral("删除源文件失败");
+      return false;
+    }
+    return true;
+  };
+
+  auto removeWithCompanionSubtitle = [&](const QString &mediaPath) -> bool {
+    if (!removeSafeFile(mediaPath)) return false;
+    const QFileInfo fi(mediaPath);
+    const QString subPath =
+        fi.absolutePath() + QLatin1Char('/') + fi.completeBaseName() + QStringLiteral(".ass");
+    return removeSafeFile(subPath);
+  };
+
+  if (!t.output.isEmpty()) {
+    return removeWithCompanionSubtitle(t.output);
+  }
+
+  if (!outDir.exists() || !validTaskId(t.id)) return true;
+  const QString ext = (t.quality == 0) ? QStringLiteral(".m4a") : QStringLiteral(".mp4");
+  const QString suffix = QLatin1Char('_') + t.id.left(12) + ext;
+  const QFileInfoList entries = outDir.entryInfoList(QDir::Files);
+  for (const QFileInfo &fi : entries) {
+    if (fi.fileName().endsWith(suffix)) {
+      if (!removeWithCompanionSubtitle(fi.absoluteFilePath())) return false;
+    }
+  }
+  return true;
 }
 
 QJsonObject BiliDownloadManager::snapshot() const {
@@ -425,19 +472,29 @@ bool BiliDownloadManager::controlOnWorker(const QString &action, const QString &
       } else if (!pause) {
         needWake = true;
       }
-    } else if (action == QLatin1String("remove")) {
+    } else if (action == QLatin1String("remove") || action == QLatin1String("remove_with_files")) {
+      const bool withFiles = (action == QLatin1String("remove_with_files"));
       for (int i = 0; i < m_tasks.size(); ++i) {
         if (m_tasks[i].id != id) continue;
         const QString oldState = m_tasks[i].state;
+        const bool oldDeleteOutput = m_tasks[i].deleteOutput;
         m_tasks[i].state = QStringLiteral("deleting");
+        m_tasks[i].deleteOutput = withFiles;
         if (!saveDisk()) {
           m_tasks[i].state = oldState;
+          m_tasks[i].deleteOutput = oldDeleteOutput;
           if (errorOut) *errorOut = m_storageError;
           return false;
         }
         if (m_activeId == id) {
           needCancel = true;
           break;
+        }
+        if (withFiles && !removePublishedFiles(m_tasks[i], errorOut)) {
+          m_tasks[i].state = oldState;
+          m_tasks[i].deleteOutput = oldDeleteOutput;
+          saveDisk();
+          return false;
         }
         QDir dir(taskDir(id));
         if (dir.exists() && !dir.removeRecursively()) {

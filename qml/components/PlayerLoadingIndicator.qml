@@ -1,4 +1,5 @@
 import QtQuick 2.12
+import ".."
 
 Item {
     id: indicator
@@ -9,7 +10,7 @@ Item {
     property real progress: -1
     property real downloadSpeed: -1
     property bool cancelEnabled: false
-    property color accentColor: "#39a9ff"
+    property color accentColor: Theme.primaryLight
     property string fontFamily: "sans-serif"
     property bool revealed: false
     property string displayedMessage: ""
@@ -64,34 +65,12 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 6
 
-            Canvas {
-                id: spinner
+            Glyph {
                 objectName: "loadingSpinner"
                 width: 18
-                height: 18
-                property color accentColor: indicator.accentColor
-                onAccentColorChanged: requestPaint()
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.lineWidth = 2
-                    ctx.strokeStyle = "#70000000"
-                    ctx.beginPath()
-                    ctx.arc(9, 9, 7, 0, Math.PI * 2)
-                    ctx.stroke()
-                    ctx.strokeStyle = accentColor
-                    ctx.lineCap = "round"
-                    ctx.beginPath()
-                    ctx.arc(9, 9, 7, -Math.PI / 2, Math.PI)
-                    ctx.stroke()
-                }
-                RotationAnimation on rotation {
-                    from: 0
-                    to: 360
-                    duration: 900
-                    loops: Animation.Infinite
-                    running: indicator.visible && indicator.opacity > 0
-                }
+                name: "loader-circle"
+                ink: indicator.accentColor
+                spinning: indicator.visible && indicator.opacity > 0
             }
 
             Text {

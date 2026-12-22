@@ -1,84 +1,60 @@
 import QtQuick 2.12
 import ".."
 
-// 设置页“开/关”双按钮行：有 description 时 52 高两行样式，否则 30 高紧凑样式。
-// checked 三态：true/false 分别高亮，undefined（controller 未就绪）两个都不高亮。
 Rectangle {
-    id: toggleRow
-
+    id: control
     property string label: ""
     property string description: ""
     property var checked: false
     signal toggled(bool value)
 
-    height: description.length > 0 ? 52 : 30
-    radius: Theme.radiusMedium
-    color: Theme.bgSecondary
-    border.color: Theme.withAlpha(Theme.primary, 0.12)
-    border.width: 1
+    height: description.length ? 50 : 36
+    radius: 9
+    color: hit.pressed ? Theme.bgCardHover : Theme.bgSecondary
+    border.color: Theme.border
+    Behavior on color { ColorAnimation { duration: 95 } }
 
-    Row {
-        anchors.fill: parent
-        anchors.margins: 6
-        spacing: 8
-
-        Column {
-            visible: toggleRow.description.length > 0
-            width: parent.width - 112
-            spacing: 3
-            anchors.verticalCenter: parent.verticalCenter
-
-            Text {
-                text: toggleRow.label
-                color: Theme.textPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                font.bold: true
-            }
-
-            Text {
-                width: parent.width
-                text: toggleRow.description
-                color: Theme.textTertiary
-                font.family: Theme.fontFamily
-                font.pixelSize: 9
-                elide: Text.ElideRight
-            }
-        }
-
+    Column {
+        anchors.left: parent.left; anchors.leftMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.max(0, parent.width - 74)
+        spacing: 3
         Text {
-            visible: toggleRow.description.length === 0
-            text: toggleRow.label
+            width: parent.width
+            text: control.label
             color: Theme.textPrimary
             font.family: Theme.fontFamily
             font.pixelSize: 11
-            width: 64
+            elide: Text.ElideRight
         }
-
-        Rectangle {
-            width: 44; height: 24; radius: 6
-            color: toggleRow.checked === true ? Theme.withAlpha(Theme.primary, 0.25) : Theme.bgTertiary
-            border.width: 1
-            border.color: toggleRow.checked === true ? Theme.primary : Theme.withAlpha(Theme.primary, 0.16)
-            anchors.verticalCenter: toggleRow.description.length > 0 ? parent.verticalCenter : undefined
-            Text { anchors.centerIn: parent; text: "开"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: 10 }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: toggleRow.toggled(true)
-            }
-        }
-
-        Rectangle {
-            width: 44; height: 24; radius: 6
-            color: toggleRow.checked === false ? Theme.withAlpha(Theme.primary, 0.25) : Theme.bgTertiary
-            border.width: 1
-            border.color: toggleRow.checked === false ? Theme.primary : Theme.withAlpha(Theme.primary, 0.16)
-            anchors.verticalCenter: toggleRow.description.length > 0 ? parent.verticalCenter : undefined
-            Text { anchors.centerIn: parent; text: "关"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: 10 }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: toggleRow.toggled(false)
-            }
+        Text {
+            visible: control.description.length > 0
+            width: parent.width
+            text: control.description
+            color: Theme.textTertiary
+            font.family: Theme.fontFamily
+            font.pixelSize: 9
+            elide: Text.ElideRight
         }
     }
+    Rectangle {
+        anchors.right: parent.right; anchors.rightMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        width: 38; height: 22; radius: 11
+        color: control.checked === true ? Theme.primary : Theme.bgTertiary
+        border.color: control.checked === true ? Theme.accentLine : Theme.borderLight
+        opacity: control.checked === undefined ? 0.45 : 1
+        Behavior on color { ColorAnimation { duration: 140 } }
+        Rectangle {
+            x: control.checked === true ? 19 : 3
+            y: 3; width: 16; height: 16; radius: 8
+            color: control.checked === true ? Theme.bright : Theme.textSecondary
+            Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        }
+    }
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: label
+    Accessible.checked: checked === true
+    Accessible.onToggleAction: control.toggled(control.checked !== true)
+    MouseArea { id: hit; anchors.fill: parent; onClicked: control.toggled(control.checked !== true) }
 }

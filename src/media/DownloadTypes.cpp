@@ -25,6 +25,7 @@ QJsonObject DownloadTask::toJson() const {
   o.insert(QStringLiteral("output"), output);
   o.insert(QStringLiteral("paused"), paused);
   o.insert(QStringLiteral("runWhilePaused"), runWhilePaused);
+  if (deleteOutput) o.insert(QStringLiteral("deleteOutput"), true);
   return o;
 }
 
@@ -51,6 +52,7 @@ bool DownloadTask::fromJson(const QJsonObject &o, DownloadTask *out) {
   t.output = o.value(QStringLiteral("output")).toString();
   t.paused = o.value(QStringLiteral("paused")).toBool(false);
   t.runWhilePaused = o.value(QStringLiteral("runWhilePaused")).toBool(false);
+  t.deleteOutput = o.value(QStringLiteral("deleteOutput")).toBool(false);
   *out = t;
   return true;
 }

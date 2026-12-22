@@ -9,10 +9,12 @@ class BiliController;
 
 class BiliCommentModule : public QObject {
   Q_OBJECT
+  Q_PROPERTY(bool hasMore READ hasMore NOTIFY hasMoreChanged)
   Q_PROPERTY(bool replyHasMore READ replyHasMore NOTIFY replyHasMoreChanged)
   Q_PROPERTY(bool commentsReady READ commentsReady NOTIFY commentsReadyChanged)
 public:
   explicit BiliCommentModule(BiliController *controller);
+  bool hasMore() const { return m_commentHasMore; }
   bool replyHasMore() const { return m_commentReplyHasMore; }
   bool commentsReady() const;
   Q_INVOKABLE bool commentsReadyForContext(const QString &contextKey) const;
@@ -37,11 +39,13 @@ public:
   void resetForVideoChange();
 
 signals:
+  void hasMoreChanged();
   void replyHasMoreChanged();
   void commentsReadyChanged();
   void commentLikeChanged(qint64 rpid, bool liked, qint64 likes);
 
 private:
+  void setCommentHasMore(bool hasMore);
   BiliController *m_controller;
   int m_commentPage = 1;
   QString m_commentBvid;

@@ -4,6 +4,12 @@ module BiliPlugin
 singleton Theme 1.0 Theme.qml
 
 # Components
+Glyph 1.0 components/Glyph.qml
+Action 1.0 components/Action.qml
+PopupSheet 1.0 components/PopupSheet.qml
+ConfirmDialog 1.0 components/ConfirmDialog.qml
+EmptyState 1.0 components/EmptyState.qml
+ProfilePanel 1.0 components/ProfilePanel.qml
 VideoCardCompact 1.0 components/VideoCardCompact.qml
 TitleBar 1.0 components/TitleBar.qml
 HomeButton 1.0 components/HomeButton.qml
@@ -15,6 +21,7 @@ DynamicFeedCard 1.0 components/DynamicFeedCard.qml
 VideoPartCard 1.0 components/VideoPartCard.qml
 LoadMoreListView 1.0 components/LoadMoreListView.qml
 SkeletonPill 1.0 components/SkeletonPill.qml
+ListSkeleton 1.0 components/ListSkeleton.qml
 PopupStack 1.0 components/PopupStack.qml
 VirtualKeyboardInput 1.0 components/VirtualKeyboardInput.qml
 
@@ -25,6 +32,7 @@ VideoDetailPage 1.0 pages/VideoDetailPage.qml
 PlayerPage 1.0 pages/PlayerPage.qml
 CommentsPage 1.0 pages/CommentsPage.qml
 RankingPage 1.0 pages/RankingPage.qml
+WeeklyPage 1.0 pages/WeeklyPage.qml
 DynamicPage 1.0 pages/DynamicPage.qml
 DynamicDetailPage 1.0 pages/DynamicDetailPage.qml
 UserPage 1.0 pages/UserPage.qml

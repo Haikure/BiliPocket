@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import ".."
+import "." as Components
 
 ListView {
     id: cdnView
@@ -121,13 +122,13 @@ ListView {
         property bool selected: cdnView.playback && cdnView.playback.cdnMode === modelData.id
         color: selected ? Theme.withAlpha(Theme.primary, 0.12) : Theme.bgSecondary
         border.color: selected ? Theme.primary : Theme.withAlpha(Theme.primary, 0.12)
-        Text {
+        Components.Glyph {
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            text: selected ? "●" : "○"
-            color: selected ? Theme.primary : Theme.textSecondary
-            font.pixelSize: 13
+            width: 15
+            name: selected ? "check" : "circle"
+            ink: selected ? Theme.primaryLight : Theme.textSecondary
         }
         Column {
             anchors.left: parent.left

@@ -75,6 +75,7 @@ Rectangle {
     function autoPlayLocal() {
         if (!localMode || localAutoStarted || !visible || (embeddedMode && !embeddedPlayer)) return
         localAutoStarted = true
+        if (embeddedPlayer) embeddedPlayer.setOsdVisible(false)
         requestPlayback()
     }
 
@@ -115,7 +116,12 @@ Rectangle {
             startSelection()
         else
             controller.playback.fetchPlayUrl(playQuality)
-        if (!controller.isLoading) launchRequested = false
+        if (!controller.isLoading) {
+            launchRequested = false
+            if (!preparingEmbedded && !playbackStarted && embeddedPlayer && !embeddedPlayer.sessionActive) {
+                embeddedPlayer.setOsdVisible(true)
+            }
+        }
         restartControlsTimer()
         playPauseIcon.refresh()
     }
@@ -132,7 +138,7 @@ Rectangle {
     readonly property int btnSize: 36
     readonly property int iconSize: 20
     readonly property int barHeight: 36
-    readonly property color accentColor: "#00A1D6"
+    readonly property color accentColor: Theme.primary
 
     Connections {
         target: controller
@@ -144,7 +150,12 @@ Rectangle {
             // Failed or cancelled URL requests must allow another attempt.
             if (!localMode && controller && !controller.isLoading && launchRequested) {
                 Qt.callLater(function() {
-                    if (controller && !controller.isLoading) launchRequested = false
+                    if (controller && !controller.isLoading) {
+                        launchRequested = false
+                        if (!preparingEmbedded && !playbackStarted && embeddedPlayer && !embeddedPlayer.sessionActive) {
+                            embeddedPlayer.setOsdVisible(true)
+                        }
+                    }
                 })
             }
         }
@@ -162,6 +173,7 @@ Rectangle {
             preparingEmbedded = false
             playbackError = message
             controlsVisible = true
+            if (embeddedPlayer) embeddedPlayer.setOsdVisible(true)
         }
     }
 
@@ -183,6 +195,7 @@ Rectangle {
             }
             playbackError = "播放失败：" + message
             controlsVisible = true
+            if (embeddedPlayer) embeddedPlayer.setOsdVisible(true)
         }
         function onSubtitleFailed(message) {
             if (controller) controller.toastMessage("字幕加载失败：" + message)
@@ -244,7 +257,13 @@ Rectangle {
                     return !playerPage.localMode && controller && controller.videoPic
                             ? "image://bili/size/640x320/" + encodeURIComponent(controller.videoPic) : ""
                 })
-                item.showCover = Qt.binding(function() { return !playerPage.playbackStarted })
+                item.showCover = Qt.binding(function() {
+                    return !playerPage.playbackStarted
+                           && !playerPage.launchRequested
+                           && !playerPage.preparingEmbedded
+                           && playerPage.playbackError.length === 0
+                           && !(playerPage.embeddedPlayer && playerPage.embeddedPlayer.sessionActive)
+                })
                 Qt.callLater(playerPage.autoPlayLocal)
             }
             onStatusChanged: {
@@ -367,23 +386,9 @@ Rectangle {
                     radius: 4
                     color: backBtnArea.pressed ? Qt.rgba(1, 1, 1, 0.2) : "transparent"
 
-                    Canvas {
+                    Components.Glyph {
                         anchors.centerIn: parent
-                        width: 18
-                        height: 18
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            ctx.strokeStyle = "#FFFFFF";
-                            ctx.lineWidth = 2.5;
-                            ctx.lineCap = "round";
-                            ctx.lineJoin = "round";
-                            ctx.beginPath();
-                            ctx.moveTo(12, 3);
-                            ctx.lineTo(5, 9);
-                            ctx.lineTo(12, 15);
-                            ctx.stroke();
-                        }
+                        width: 18; name: "chevron-left"; ink: Theme.textOnPrimary
                     }
                 }
 
@@ -446,45 +451,17 @@ Rectangle {
                     radius: 4
                     color: playBtnArea.pressed ? Qt.rgba(1, 1, 1, 0.2) : "transparent"
 
-                    Canvas {
+                    Components.Glyph {
                         id: playPauseIcon
                         anchors.centerIn: parent
                         width: iconSize
-                        height: iconSize
-                        // externalPlayerRunning() 无 notify 信号，交互点手动 refresh()
+                        name: playing ? "pause" : "play"
+                        ink: Theme.textOnPrimary
                         property bool playing: false
                         function refresh() {
                             playing = embeddedMode ? !!embeddedPlayer && embeddedPlayer.playing
                                                    : !!controller && controller.playback.externalPlayerRunning()
                         }
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.clearRect(0, 0, width, height);
-                            ctx.fillStyle = "#FFFFFF";
-                            if (playing) {
-                                // 暂停：两条竖条
-                                var barWidth = 4;
-                                var gap = 5;
-                                var totalW = barWidth * 2 + gap;
-                                var barX = (width - totalW) / 2;
-                                var barY = (height - 16) / 2;
-                                ctx.fillRect(barX, barY, barWidth, 16);
-                                ctx.fillRect(barX + barWidth + gap, barY, barWidth, 16);
-                            } else {
-                                // 播放：三角
-                                var triWidth = 14;
-                                var triHeight = 16;
-                                var offsetX = (width - triWidth) / 2 + 2;
-                                var offsetY = (height - triHeight) / 2;
-                                ctx.beginPath();
-                                ctx.moveTo(offsetX, offsetY);
-                                ctx.lineTo(offsetX, offsetY + triHeight);
-                                ctx.lineTo(offsetX + triWidth, offsetY + triHeight / 2);
-                                ctx.closePath();
-                                ctx.fill();
-                            }
-                        }
-                        onPlayingChanged: requestPaint()
                         Component.onCompleted: refresh()
                     }
                 }
@@ -512,7 +489,11 @@ Rectangle {
             }
 
             Repeater {
-                model: embeddedMode ? ["−10", "+10", "字幕"] : []
+                model: embeddedMode ? [
+                    { icon: "rewind", label: "10" },
+                    { icon: "fast-forward", label: "10" },
+                    { icon: "captions", label: "" }
+                ] : []
                 delegate: Rectangle {
                     width: 30
                     height: 30
@@ -520,12 +501,11 @@ Rectangle {
                     radius: 4
                     color: seekButtonArea.pressed ? "#66555555" : "transparent"
                     opacity: index === 2 && (!embeddedPlayer || !embeddedPlayer.hasSubtitle) ? 0.4 : 1
-                    Text {
+                    Components.Glyph {
                         anchors.centerIn: parent
-                        text: modelData
-                        color: index === 2 && embeddedPlayer && embeddedPlayer.subtitlesEnabled ? accentColor : "white"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 11
+                        width: 16
+                        name: modelData.icon
+                        ink: Theme.textOnPrimary
                     }
                     MouseArea {
                         id: seekButtonArea
@@ -614,6 +594,7 @@ Rectangle {
         fontFamily: Theme.fontFamily
         onCancelRequested: {
             stopPlayback()
+            if (embeddedPlayer) embeddedPlayer.setOsdVisible(true)
             if (controller) controller.cancelAll()
         }
     }

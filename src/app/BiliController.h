@@ -160,6 +160,8 @@ class BiliController : public QObject {
   Q_PROPERTY(QString userSign READ userSign NOTIFY loginStateChanged)
   Q_PROPERTY(QString userVipLabel READ userVipLabel NOTIFY loginStateChanged)
   Q_PROPERTY(bool userIsVip READ userIsVip NOTIFY loginStateChanged)
+  Q_PROPERTY(bool userInfoLoaded READ userInfoLoaded NOTIFY userProfileStateChanged)
+  Q_PROPERTY(bool userInfoLoading READ userInfoLoading NOTIFY userProfileStateChanged)
 
   Q_PROPERTY(int seasonVideoTotal READ seasonVideoTotal NOTIFY seasonVideoTotalChanged)
 
@@ -268,6 +270,8 @@ public:
   QString userSign() const;
   QString userVipLabel() const;
   bool userIsVip() const;
+  bool userInfoLoaded() const;
+  bool userInfoLoading() const;
 
   int seasonVideoTotal() const { return m_seasonVideoTotal; }
   QString globalError() const;
@@ -289,6 +293,7 @@ public:
   BiliNetwork *network() const { return m_network; }
   VideoListModel *popularListModel() const { return m_popularModel; }
   VideoListModel *rankingListModel() const { return m_rankingModel; }
+  VideoListModel *weeklyListModel() const { return m_weeklyModel; }
   HotSearchModel *hotSearchListModel() const { return m_hotSearchModel; }
   DynamicListModel *dynamicListModel() const { return m_dynamicModel; }
   DynamicListModel *upDynamicListModel() const { return m_upDynamicModel; }
@@ -343,6 +348,7 @@ signals:
   void subtitleStyleChanged();
   void preferenceSettingsChanged();
   void loginStateChanged();
+  void userProfileStateChanged();
   void qrcodeChanged();
   void globalErrorChanged();
   void isLoadingChanged();
@@ -496,6 +502,7 @@ private:
 
   VideoListModel *m_popularModel;
   VideoListModel *m_rankingModel;
+  VideoListModel *m_weeklyModel;
   SearchResultModel *m_searchModel;
   SearchResultModel *m_upSearchModel;
   CommentListModel *m_commentModel;

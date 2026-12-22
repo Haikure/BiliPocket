@@ -110,13 +110,53 @@ ParsedDynamicList parseDynamicPayload(const QJsonObject &data, const QString &re
   return result;
 }
 
+struct ParsedWeeklyEpisode {
+  int number = 0;
+  QString title;
+  QVector<VideoItem> items;
+};
+
+ParsedWeeklyEpisode parseWeeklyEpisodePayload(const QJsonObject &data, int fallbackNumber) {
+  ParsedWeeklyEpisode result;
+  const QJsonObject cfg = data.value("config").toObject();
+  result.number = cfg.value("number").toInt(fallbackNumber);
+  const QString subject = cfg.value("subject").toString().trimmed();
+  const QString label = cfg.value("label").toString().trimmed();
+  if (!subject.isEmpty() && result.number > 0) {
+    result.title = QStringLiteral("第%1期 · %2").arg(result.number).arg(subject);
+  } else if (!label.isEmpty()) {
+    result.title = label;
+  } else if (result.number > 0) {
+    result.title = QStringLiteral("第%1期").arg(result.number);
+  }
+
+  const QJsonArray list = data.value("list").toArray();
+  result.items.reserve(list.size());
+  for (const QJsonValue &v : list) {
+    if (v.isObject()) {
+      result.items.append(VideoListModel::parseVideoItem(v.toObject()));
+    }
+  }
+  return result;
+}
+
 } // namespace
 
 BiliFeedModule::BiliFeedModule(BiliController *controller)
-    : QObject(controller), m_controller(controller) {}
+    : QObject(controller), m_controller(controller) {
+  if (controller && controller->network()) {
+    connect(controller->network(), &BiliNetwork::requestsCanceled, this, [this]() {
+      if (m_weeklySeriesLoading) {
+        m_weeklySeriesLoading = false;
+        emit weeklySeriesChanged();
+      }
+    });
+  }
+}
 
 QObject *BiliFeedModule::popularModel() { return m_controller->popularListModel(); }
 QObject *BiliFeedModule::rankingModel() { return m_controller->rankingListModel(); }
+QObject *BiliFeedModule::weeklyModel() { return m_controller->weeklyListModel(); }
 QObject *BiliFeedModule::dynamicModel() { return m_controller->dynamicListModel(); }
 QObject *BiliFeedModule::upDynamicModel() { return m_controller->upDynamicListModel(); }
 QObject *BiliFeedModule::hotSearchModel() { return m_controller->hotSearchListModel(); }
@@ -230,6 +270,122 @@ void BiliFeedModule::fetchRanking(int rid) {
         rankingModel->setErrorMessage(msg);
         self->setIsLoading(false);
         emit self->toastMessage(QString("排行榜加载失败：%1").arg(msg));
+      });
+}
+
+// ====== API: 每周必看 ======
+
+void BiliFeedModule::fetchWeeklySeriesList(bool loadLatest) {
+  if (!m_controller) return;
+  if (m_weeklySeriesLoading) return;
+
+  if (!m_weeklySeriesList.isEmpty()) {
+    if (loadLatest) {
+      const int target = m_currentWeeklyNumber > 0
+                             ? m_currentWeeklyNumber
+                             : m_weeklySeriesList.first().toMap().value(QStringLiteral("number")).toInt();
+      if (target > 0 && m_controller->weeklyListModel()->count() == 0 &&
+          !m_controller->weeklyListModel()->loading()) {
+        fetchWeeklyEpisode(target);
+      }
+    }
+    return;
+  }
+
+  m_weeklySeriesLoading = true;
+  emit weeklySeriesChanged();
+
+  QPointer<BiliFeedModule> self(this);
+  m_controller->apiGet(
+      QStringLiteral("/popular/weekly/list"), {},
+      [self, loadLatest](const QJsonObject &data) {
+        if (!self) return;
+        self->m_weeklySeriesLoading = false;
+        const QJsonArray arr = data.value(QStringLiteral("list")).toArray();
+        QVariantList parsed;
+        parsed.reserve(arr.size());
+        for (const QJsonValue &v : arr) {
+          if (!v.isObject()) continue;
+          const QJsonObject obj = v.toObject();
+          const int num = obj.value(QStringLiteral("number")).toInt(0);
+          if (num <= 0) continue;
+          QVariantMap item;
+          item.insert(QStringLiteral("number"), num);
+          item.insert(QStringLiteral("subject"), obj.value(QStringLiteral("subject")).toString());
+          item.insert(QStringLiteral("name"), obj.value(QStringLiteral("name")).toString());
+          parsed.append(item);
+        }
+        self->m_weeklySeriesList = parsed;
+        emit self->weeklySeriesChanged();
+
+        if (loadLatest && !parsed.isEmpty()) {
+          const int latestNum = parsed.first().toMap().value(QStringLiteral("number")).toInt(0);
+          if (latestNum > 0) {
+            self->fetchWeeklyEpisode(latestNum);
+          }
+        }
+      },
+      [self](int, const QString &msg) {
+        if (!self) return;
+        self->m_weeklySeriesLoading = false;
+        emit self->weeklySeriesChanged();
+        if (self->m_controller) {
+          emit self->m_controller->toastMessage(QStringLiteral("每周必看期数加载失败：%1").arg(msg));
+        }
+      });
+}
+
+void BiliFeedModule::fetchWeeklyEpisode(int number) {
+  if (!m_controller || number <= 0) return;
+  VideoListModel *model = m_controller->weeklyListModel();
+  if (!model) return;
+
+  const quint64 gen = ++m_weeklyEpisodeGen;
+  m_currentWeeklyNumber = number;
+  for (const QVariant &v : m_weeklySeriesList) {
+    const QVariantMap item = v.toMap();
+    if (item.value(QStringLiteral("number")).toInt() == number) {
+      const QString subj = item.value(QStringLiteral("subject")).toString().trimmed();
+      m_currentWeeklyTitle = subj.isEmpty()
+                                 ? QStringLiteral("第%1期").arg(number)
+                                 : QStringLiteral("第%1期 · %2").arg(number).arg(subj);
+      break;
+    }
+  }
+  emit weeklySeriesChanged();
+
+  model->clear();
+  model->setLoading(true);
+  model->setErrorMessage("");
+  m_controller->setIsLoading(true);
+
+  QMap<QString, QString> params;
+  params[QStringLiteral("number")] = QString::number(number);
+
+  QPointer<BiliFeedModule> self(this);
+  BiliListFetch::fetchParsed(
+      m_controller, BiliListFetch::Via::Network, "/popular/weekly/one", params,
+      BiliListFetch::acceptAlways,
+      [number](const QJsonObject &data) { return parseWeeklyEpisodePayload(data, number); },
+      [self, gen, model](BiliController *ctrl, ParsedWeeklyEpisode result) {
+        ctrl->setIsLoading(false);
+        if (!self || self->m_weeklyEpisodeGen != gen || !model) return;
+        if (result.number > 0) self->m_currentWeeklyNumber = result.number;
+        if (!result.title.isEmpty()) self->m_currentWeeklyTitle = result.title;
+        emit self->weeklySeriesChanged();
+        model->appendItems(result.items);
+        model->setHasMore(false);
+        model->setLoading(false);
+        if (result.items.isEmpty()) {
+          model->setErrorMessage(QStringLiteral("该期暂无视频"));
+        }
+      },
+      [self, gen, model](BiliController *ctrl, int, const QString &msg) {
+        ctrl->setIsLoading(false);
+        if (!self || self->m_weeklyEpisodeGen != gen || !model) return;
+        model->setLoading(false);
+        model->setErrorMessage(msg);
+        emit ctrl->toastMessage(QStringLiteral("每周必看加载失败：%1").arg(msg));
       });
 }
 

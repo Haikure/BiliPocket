@@ -191,7 +191,7 @@ void AccountApi::handleQrcodeGenerate(Callback cb) {
         QJsonObject data = root.value(QStringLiteral("data")).toObject();
         const QString qrUrl = data.value(QStringLiteral("url")).toString();
         data.insert(QStringLiteral("qrcode"),
-                    qrUrl.isEmpty() ? QString() : encodeQrCodeDataUri(qrUrl, 150));
+                    qrUrl.isEmpty() ? QString() : encodeQrCodeDataUri(qrUrl, 240));
         const int code = root.value(QStringLiteral("code")).toInt(0);
         const QString msg = root.value(QStringLiteral("message")).toString();
         if (cb) cb(code == 0, code, msg, data);

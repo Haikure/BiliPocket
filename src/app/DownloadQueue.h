@@ -29,6 +29,7 @@ public:
   Q_INVOKABLE void pauseTask(const QString &id);
   Q_INVOKABLE void resumeTask(const QString &id);
   Q_INVOKABLE void remove(const QString &id);
+  Q_INVOKABLE void removeWithFiles(const QString &id);
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void setViewVisible(QObject *view, bool visible);
 signals:

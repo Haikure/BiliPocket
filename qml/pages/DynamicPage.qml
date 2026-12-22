@@ -12,10 +12,18 @@ Rectangle {
 
     property var controller: null
     property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
     property var dynamicModel: controller ? controller.feed.dynamicModel() : null
     property bool initialRequested: false
+    property bool dynamicModelAttached: false
     property bool revealReady: false
-    readonly property bool imagesActive: visible
+    property bool imagesUnlocked: false
+    readonly property bool imagesActive: visible && imagesUnlocked
+
+    function syncImagesUnlocked() {
+        if (visible && !pageTransitionActive) imagesUnlocked = true
+        else if (!visible) imagesUnlocked = false
+    }
 
     signal backClicked()
     signal homeRequested()
@@ -35,10 +43,18 @@ Rectangle {
     }
 
     function requestInitial(force) {
-        if (!controller || (!force && initialRequested)) return
+        if (!controller || (!force && (initialRequested || pageTransitionActive || !visible))) return
         initialRequested = true
+        dynamicModelAttached = true
         revealReady = true
         controller.feed.fetchDynamic("all")
+    }
+
+    onPageTransitionActiveChanged: {
+        syncImagesUnlocked()
+        if (!pageTransitionActive && visible && !initialRequested) {
+            Qt.callLater(function() { dynamicPage.requestInitial(false) })
+        }
     }
 
     function dynamicDataFromModel(m) {
@@ -76,14 +92,33 @@ Rectangle {
         }
     }
 
+    Components.TitleBar {
+        id: titleBar
+        title: "关注动态"
+        titleRightReserve: 76
+        onBackClicked: dynamicPage.backClicked()
+        onHomeClicked: dynamicPage.homeRequested()
+    }
+    Components.Action {
+        anchors.right: parent.right; anchors.rightMargin: 40
+        anchors.verticalCenter: titleBar.verticalCenter
+        width: 28; height: 26; z: titleBar.z + 1
+        icon: "refresh-cw"; iconSize: 15; flat: true
+        enabled: !(dynamicModel && dynamicModel.loading)
+        Accessible.name: "刷新动态"
+        onClicked: dynamicPage.requestInitial(true)
+    }
     Components.LoadMoreListView {
         id: dynamicList
-        anchors.fill: parent
-        anchors.leftMargin: 6
-        anchors.rightMargin: 6
+        anchors.top: titleBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
         anchors.topMargin: 4
         anchors.bottomMargin: 4
-        model: dynamicModel
+        model: dynamicPage.dynamicModelAttached ? dynamicModel : null
         orientation: ListView.Vertical
         spacing: 5
         // 纵向流：cacheBuffer/displayMargin 需覆盖横向默认值
@@ -91,55 +126,7 @@ Rectangle {
         displayMarginBeginning: 120
         displayMarginEnd: Theme.listDisplayMargin
 
-        header: Item {
-            width: dynamicList.width
-            height: 32
 
-            Row {
-                anchors.left: parent.left
-                anchors.leftMargin: 30
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-
-                Text {
-                    id: dynamicTitleText
-                    text: "动态"
-                    color: titleRefreshArea.pressed ? Theme.primary : Theme.textPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-
-                    // 点击标题强制刷新；加载中禁用防止重复触发
-                    MouseArea {
-                        id: titleRefreshArea
-                        anchors.fill: parent
-                        anchors.margins: -6
-                        enabled: !(dynamicModel && dynamicModel.loading)
-                        onClicked: dynamicPage.requestInitial(true)
-                    }
-                }
-
-                Rectangle {
-                    height: 15
-                    width: statusText.implicitWidth + 10
-                    radius: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.withAlpha(Theme.primary, 0.12)
-                    border.width: 1
-                    border.color: Theme.withAlpha(Theme.primary, 0.2)
-                    Text {
-                        id: statusText
-                        anchors.centerIn: parent
-                        text: dynamicModel && dynamicModel.loading ? "加载中" : "关注更新"
-                        color: Theme.primary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSmall
-                        font.bold: true
-                    }
-                }
-            }
-        }
 
         delegate: Components.DynamicFeedCard {
             width: dynamicList.width
@@ -192,116 +179,53 @@ Rectangle {
         }
     }
 
-    Components.HomeButton {
-        anchors.right: parent.right
-        anchors.rightMargin: 4
-        anchors.top: parent.top
-        z: 20
-        backgroundColor: Theme.withAlpha(Theme.bgSecondary, 0.88)
-        onClicked: dynamicPage.homeRequested()
-    }
 
-    Rectangle {
-        id: backPill
-        width: 24
-        height: 18
-        x: 5
-        y: 5
-        radius: 9
-        z: 20
-        color: backArea.pressed ? Theme.withAlpha(Theme.primary, 0.32) : Theme.withAlpha(Theme.bgSecondary, 0.88)
-        border.width: 1
-        border.color: Theme.withAlpha(Theme.primary, 0.28)
 
-        Canvas {
-            anchors.centerIn: parent
-            width: 10
-            height: 10
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = Theme.textPrimary
-                ctx.lineWidth = 1.5
-                ctx.lineCap = "round"
-                ctx.lineJoin = "round"
-                ctx.beginPath()
-                ctx.moveTo(6.5, 2)
-                ctx.lineTo(3, 5)
-                ctx.lineTo(6.5, 8)
-                ctx.stroke()
-            }
-        }
 
-        MouseArea {
-            id: backArea
-            anchors.fill: parent
-            anchors.margins: -5
-            onClicked: dynamicPage.backClicked()
-        }
 
-        scale: backArea.pressed ? 0.92 : 1.0
-        Behavior on scale { NumberAnimation { duration: 80 } }
-        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+    Components.ListSkeleton {
+        anchors.fill: dynamicList
+        variant: "feed"
+        count: 2
+        visible: (!dynamicModel || dynamicModel.count === 0)
+                 && (!initialRequested || (dynamicModel && dynamicModel.loading))
     }
 
     Column {
         visible: dynamicModel && dynamicModel.count === 0 && !dynamicModel.loading && initialRequested
-        anchors.centerIn: parent
-        spacing: 6
-        z: 8
-
-        Text {
-            text: dynamicModel && dynamicModel.errorMessage.length > 0 ? dynamicModel.errorMessage : "暂无动态"
-            color: Theme.textTertiary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontBody
+        anchors.centerIn: dynamicList
+        width: parent.width - 32
+        spacing: 7
+        Components.EmptyState {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 230
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            maximumLineCount: 2
+            icon: "activity"
+            title: dynamicModel && dynamicModel.errorMessage ? dynamicModel.errorMessage : "暂无关注动态"
+            detail: "关注的 UP 主更新会出现在这里"
         }
-
-        Rectangle {
-            width: 48
-            height: 18
-            radius: 9
-            color: retryArea.pressed ? Theme.withAlpha(Theme.primary, 0.28) : Theme.withAlpha(Theme.primary, 0.14)
-            border.width: 1
-            border.color: Theme.withAlpha(Theme.primary, 0.35)
+        Components.Action {
             anchors.horizontalCenter: parent.horizontalCenter
-            Text {
-                anchors.centerIn: parent
-                text: "重试"
-                color: Theme.primary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSmall
-                font.bold: true
-            }
-            MouseArea {
-                id: retryArea
-                anchors.fill: parent
-                anchors.margins: -4
-                onClicked: dynamicPage.requestInitial(true)
-            }
+            label: "重新加载"; icon: "refresh-cw"; textSize: 10
+            onClicked: dynamicPage.requestInitial(true)
         }
     }
 
     Components.LoadingIndicator {
         anchors.centerIn: parent
-        running: dynamicModel && dynamicModel.loading && (!dynamicModel || dynamicModel.count === 0)
+        running: false
         onCancelRequested: {
             if (controller) controller.cancelAll()
         }
     }
 
     Component.onCompleted: {
-        Qt.callLater(function() { dynamicPage.requestInitial(false) })
+        syncImagesUnlocked()
+        if (visible && !pageTransitionActive) Qt.callLater(function() { dynamicPage.requestInitial(false) })
     }
 
     onVisibleChanged: {
+        syncImagesUnlocked()
         if (visible) {
-            if (!initialRequested) Qt.callLater(function() { dynamicPage.requestInitial(false) })
+            if (!initialRequested && !pageTransitionActive) Qt.callLater(function() { dynamicPage.requestInitial(false) })
             if (rootRef && rootRef.restoreDynamicPageOnShow) {
                 restoreContentY(rootRef.dynamicPageY)
                 rootRef.restoreDynamicPageOnShow = false

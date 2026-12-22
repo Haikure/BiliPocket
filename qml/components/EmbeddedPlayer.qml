@@ -3,6 +3,8 @@ import QtQuick.Window 2.15
 import FFmpegPlayer 1.0 as FFmpegPlayer
 import "qrc:/qml/commons"
 import "qrc:/qml/audiopages"
+import "." as Components
+import ".."
 
 // Adapted from ffmpeg_mod/examples/Player.qml (2026-10-07).
 // Window lifecycle is supplied by PlayerPage; controls and gestures follow upstream.
@@ -43,7 +45,7 @@ Rectangle {
     property bool hideOsdAfterPlaybackStarts: false
     readonly property bool controlPressed: gestureArea.pressed || seekMouseArea.pressed || resetZoomButton.pressed ||
             zoomInButton.pressed || zoomOutButton.pressed || closeButton.backButtonItem.backButtonMouseAreaItem.pressed ||
-            backwardButton.pressed || playButton.pressed || forwardButton.pressed
+            backwardButton.pressed || playButton.pressed || forwardButton.pressed || subtitleButton.pressed || speedButton.pressed
 
     readonly property bool playing: player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState
     readonly property bool paused: player.playbackState === FFmpegPlayer.VideoPlayer.PausedState
@@ -93,7 +95,7 @@ Rectangle {
         recoveryPosition = resumePosition
         resumePending = resumePosition > 0
         sessionActive = true
-        resetZoom()
+        resetZoomState()
         var headers = /^https?:/i.test(String(videoUrl)) ? {
             "Referer": "https://www.bilibili.com/",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -104,7 +106,6 @@ Rectangle {
             player.networkBufferSeconds = app.networkBufferSeconds
         resetSourceProgress()
         player.open(videoUrl, audioUrl, headers)
-        showOsdForPlayback(true)
     }
 
     function reportProgress(finished) {
@@ -158,6 +159,7 @@ Rectangle {
         sessionActive = false
         resumePending = false
         osdHideTimer.stop()
+        playbackRateHintTimer.stop()
         gestureArea.cancelGesture()
         player.stop()
         app.subtitleUrl = ""
@@ -232,11 +234,15 @@ Rectangle {
             resetZoom()
     }
 
-    function resetZoom() {
+    function resetZoomState() {
         zoomMode = false
         zoomLevel = 0
         panX = 0
         panY = 0
+    }
+
+    function resetZoom() {
+        resetZoomState()
         showOsdForPlayback(false)
     }
 
@@ -283,8 +289,7 @@ Rectangle {
             transform: Translate { x: app.panX; y: app.panY }
             onSourceChanged: {
                 gestureArea.cancelGesture()
-                app.resetZoom()
-                app.setOsdVisible(true)
+                app.resetZoomState()
             }
             onPlaybackStateChanged: {
                 if (app.resumePending && playbackState === FFmpegPlayer.VideoPlayer.PlayingState) {
@@ -308,6 +313,7 @@ Rectangle {
             onEndOfMedia: {
                 app.reportProgress(true)
                 app.sessionActive = false
+                app.setOsdVisible(true)
             }
             onErrorOccurred: {
                 app.recoveryPosition = app.resumePending ? app.resumePosition : app.lastPlaybackPosition
@@ -467,8 +473,16 @@ Rectangle {
             onCanceled: cancelGesture()
             onClicked: {
                 if (app.tapToToggle && gestureValid && !held && !moved) {
-                    app.requestTogglePlayback()
-                    app.setOsdVisible(!app.osdVisible)
+                    if (!app.sessionActive && !app.preparingPlayback) {
+                        app.setOsdVisible(false)
+                        app.requestTogglePlayback()
+                    } else if (app.preparingPlayback || (app.sessionActive && !app.playing && !app.paused)) {
+                        app.setOsdVisible(!app.osdVisible)
+                    } else {
+                        var wasPaused = app.paused
+                        app.requestTogglePlayback()
+                        app.setOsdVisible(wasPaused ? false : !app.osdVisible)
+                    }
                 }
             }
         }
@@ -521,6 +535,11 @@ Rectangle {
         onTriggered: app.reportProgress(false)
     }
 
+    Timer {
+        id: playbackRateHintTimer
+        interval: 1500
+    }
+
     Text {
         id: gestureIndicator
         objectName: "gestureIndicator"
@@ -528,8 +547,8 @@ Rectangle {
         anchors.top: parent.top
         anchors.leftMargin: 12
         anchors.topMargin: 6
-        // 保留 BiliPocket 当前的长按倍速提示样式。
-        visible: player.boosted
+        // 点击切换和长按加速共用倍率提示。
+        visible: player.boosted || playbackRateHintTimer.running
         text: Number(player.playbackRate).toString() + "×"
         z: 4
         color: "white"
@@ -615,13 +634,7 @@ Rectangle {
             width: 28
             height: 28
             onClicked: app.resetZoom()
-            contentItem: Text {
-                text: "↺"
-                color: "#f4f6f8"
-                font.pixelSize: 18
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: 17; name: "rotate-ccw"; ink: Theme.textOnPrimary } }
             background: Rectangle {
                 radius: 5
                 color: resetZoomButton.pressed ? "#dc263548" : "#a6101620"
@@ -634,13 +647,7 @@ Rectangle {
             width: 28
             height: 28
             onClicked: app.zoomIn()
-            contentItem: Text {
-                text: "+"
-                color: "#f4f6f8"
-                font.pixelSize: 18
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: 17; name: "plus"; ink: Theme.textOnPrimary } }
             background: Rectangle {
                 radius: 5
                 color: zoomInButton.pressed ? "#dc263548" : "#a6101620"
@@ -654,13 +661,7 @@ Rectangle {
             width: 28
             height: 28
             onClicked: app.zoomOut()
-            contentItem: Text {
-                text: "−"
-                color: "#f4f6f8"
-                font.pixelSize: 18
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: 17; name: "minus"; ink: Theme.textOnPrimary } }
             background: Rectangle {
                 radius: 5
                 color: zoomOutButton.pressed ? "#dc263548" : "#a6101620"
@@ -859,6 +860,11 @@ Rectangle {
                         width: app.height < 250 ? 36 : 44
                         height: app.height < 250 ? 32 : 40
                         onClicked: {
+                            if (!app.sessionActive && !app.preparingPlayback) {
+                                app.setOsdVisible(false)
+                                app.requestTogglePlayback()
+                                return
+                            }
                             var startsPlayback = player.playbackState === FFmpegPlayer.VideoPlayer.PausedState ||
                                     player.playbackState === FFmpegPlayer.VideoPlayer.StoppedState
                             app.requestTogglePlayback()
@@ -886,28 +892,45 @@ Rectangle {
                     }
                 }
 
-                YVideoOsdButton {
+                PlayerButton {
                     id: subtitleButton
                     objectName: "subtitleButton"
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "字幕"
-                    active: app.hasSubtitle && app.subtitlesEnabled
+                    width: app.height < 250 ? 36 : 44
+                    height: app.height < 250 ? 32 : 40
+                    checked: app.hasSubtitle && app.subtitlesEnabled
                     enabled: app.hasSubtitle
-                    onTapped: {
+                    opacity: enabled ? 1 : 0.4
+                    Accessible.name: checked ? "关闭字幕" : "开启字幕"
+                    onClicked: {
                         app.subtitlesEnabled = !app.subtitlesEnabled
                         app.restartOsdTimer()
                     }
+                    contentItem: Item {
+                        Components.Glyph {
+                            anchors.centerIn: parent
+                            width: 20
+                            name: "captions"
+                            ink: Theme.textOnPrimary
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 5
+                        color: subtitleButton.pressed ? "#dc263548" : subtitleButton.checked ? "#8039a9ff" : "transparent"
+                    }
                 }
 
-                YVideoOsdButton {
+                PlayerButton {
                     id: speedButton
                     objectName: "speedButton"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: player.playbackRate.toFixed(1) + "x"
-                    active: player.playbackRate !== 1.0
-                    onTapped: {
+                    width: app.height < 250 ? 36 : 44
+                    height: app.height < 250 ? 32 : 40
+                    checked: player.playbackRate !== 1.0
+                    Accessible.name: "切换倍速，当前 " + Number(player.playbackRate).toString() + " 倍"
+                    onClicked: {
                         var rates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
                         var index = 0
                         for (var i = 0; i < rates.length; ++i) {
@@ -917,7 +940,20 @@ Rectangle {
                             }
                         }
                         player.playbackRate = rates[(index + 1) % rates.length]
+                        playbackRateHintTimer.restart()
                         app.restartOsdTimer()
+                    }
+                    contentItem: Item {
+                        Components.Glyph {
+                            anchors.centerIn: parent
+                            width: 20
+                            name: "gauge"
+                            ink: Theme.textOnPrimary
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 5
+                        color: speedButton.pressed ? "#dc263548" : speedButton.checked ? "#8039a9ff" : "transparent"
                     }
                 }
             }

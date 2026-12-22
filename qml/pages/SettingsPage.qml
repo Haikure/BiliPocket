@@ -5,6 +5,8 @@ import ".."
 
 Rectangle {
     id: settingsPage
+    width: 320
+    height: 142
     anchors.fill: parent
     color: Theme.bgPrimary
 
@@ -15,6 +17,8 @@ Rectangle {
     signal requestSubtitleSettings()
     signal requestPreferenceSettings()
     signal requestCdnSettings()
+    signal cdnViewReady()
+    readonly property bool cdnReady: cdnSettingsLoader.status === Loader.Ready
 
     property bool restartConfirmVisible: false
 
@@ -23,48 +27,49 @@ Rectangle {
         id: settingsView
         anchors.fill: parent
         visible: viewMode === 4
-
-        ListView {
+        Grid {
             anchors.fill: parent
-            anchors.margins: Theme.spacingSmall
-            model: ListModel {
-                ListElement { title: "偏好设置"; action: "preference" }
-                ListElement { title: "字幕设置"; action: "subtitle" }
-                ListElement { title: "播放线路"; action: "cdn" }
-                ListElement { title: "刷新后端"; action: "restart" }
-            }
-            spacing: Theme.spacingSmall
-            clip: true
-
-            delegate: Rectangle {
-                width: parent.width
-                height: 36
-                radius: Theme.radiusMedium
-                color: settingsItemArea.pressed ? Theme.withAlpha(Theme.primary, 0.12) : Theme.bgSecondary
-                border.color: Theme.withAlpha(Theme.primary, 0.12)
-                border.width: 1
-
-                Text {
-                    anchors.centerIn: parent
-                    text: model.title
-                    color: Theme.textPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
-                    font.bold: true
-                }
-
-                MouseArea {
-                    id: settingsItemArea
-                    anchors.fill: parent
-                    onClicked: {
-                        if (model.action === "subtitle") {
-                            settingsPage.requestSubtitleSettings()
-                        } else if (model.action === "preference") {
-                            settingsPage.requestPreferenceSettings()
-                        } else if (model.action === "cdn") {
-                            settingsPage.requestCdnSettings()
-                        } else {
-                            settingsPage.restartConfirmVisible = true
+            anchors.margins: 6
+            columns: 2
+            spacing: 6
+            Repeater {
+                model: [
+                    { title: "偏好设置", icon: "sliders-horizontal", hint: "播放与界面习惯", action: "preference" },
+                    { title: "字幕设置", icon: "captions", hint: "样式、大小与位置", action: "subtitle" },
+                    { title: "播放线路", icon: "activity", hint: "自动选择与测速", action: "cdn" },
+                    { title: "刷新后端", icon: "refresh-cw", hint: "重新连接服务", action: "restart" }
+                ]
+                Rectangle {
+                    width: Math.max(0, (settingsView.width - 18) / 2)
+                    height: Math.max(0, (settingsView.height - 18) / 2)
+                    radius: 9
+                    color: entry.pressed ? Theme.bgCardHover : Theme.bgSecondary
+                    border.color: Theme.border
+                    scale: entry.pressed ? 0.97 : 1
+                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Components.Glyph { x: 10; y: 9; width: 18; name: modelData.icon; ink: Theme.primaryLight }
+                    Text {
+                        x: 35; y: 10; width: parent.width - 42
+                        text: modelData.title
+                        font.family: Theme.fontFamily; font.pixelSize: 11
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        x: 10; y: 34; width: parent.width - 20
+                        text: modelData.hint
+                        font.family: Theme.fontFamily; font.pixelSize: 9
+                        color: Theme.textTertiary
+                        elide: Text.ElideRight
+                    }
+                    MouseArea {
+                        id: entry
+                        anchors.fill: parent
+                        onClicked: {
+                            if (modelData.action === "subtitle") settingsPage.requestSubtitleSettings()
+                            else if (modelData.action === "preference") settingsPage.requestPreferenceSettings()
+                            else if (modelData.action === "cdn") settingsPage.requestCdnSettings()
+                            else settingsPage.restartConfirmVisible = true
                         }
                     }
                 }
@@ -81,10 +86,21 @@ Rectangle {
         asynchronous: true
         active: initialized || (settingsPage.visible && settingsPage.viewMode === 8)
         visible: settingsPage.visible && settingsPage.viewMode === 8 && status === Loader.Ready
-        onLoaded: initialized = true
+        onLoaded: {
+            initialized = true
+            settingsPage.cdnViewReady()
+        }
         sourceComponent: Components.CdnSettingsView {
             playback: settingsPage.controller ? settingsPage.controller.playback : null
         }
+    }
+
+    Components.ListSkeleton {
+        anchors.fill: parent
+        anchors.margins: Theme.spacingSmall
+        variant: "settingsList"
+        count: 3
+        visible: settingsPage.visible && settingsPage.viewMode === 8 && cdnSettingsLoader.status !== Loader.Ready
     }
 
     // ── 偏好设置 ──
@@ -108,7 +124,7 @@ Rectangle {
                 Components.ToggleRow {
                     width: parent.width
                     label: "离屏占位"
-                    description: "已加载卡片滚出视野后退回 Canvas 占位"
+                    description: "滑出屏幕后显示简洁占位，减少资源占用"
                     checked: controller ? controller.videoCardOffscreenPlaceholderEnabled : undefined
                     onToggled: { if (controller) controller.playback.setVideoCardOffscreenPlaceholderEnabled(value) }
                 }
@@ -305,86 +321,21 @@ Rectangle {
     }
 
     // ── 重启确认 ──
-    Rectangle {
-        anchors.fill: parent
-        visible: restartConfirmVisible
-        color: Qt.rgba(0, 0, 0, 0.55)
+    Components.ConfirmDialog {
+        id: restartConfirmDialog
+        objectName: "restartConfirmDialog"
         z: 92
-
-        Rectangle {
-            width: 170
-            height: 70
-            radius: 10
-            color: Theme.bgSecondary
-            border.color: Theme.withAlpha(Theme.primary, 0.2)
-            border.width: 1
-            anchors.centerIn: parent
-
-            Column {
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 10
-
-                Text {
-                    text: "确认刷新后端？"
-                    color: Theme.textPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontBody
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    width: parent.width
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 10
-
-                    Rectangle {
-                        width: 56
-                        height: 24
-                        radius: 6
-                        color: cancelRestartArea.pressed ? Theme.withAlpha(Theme.primary, 0.12) : Theme.bgTertiary
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "取消"
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSmall
-                        }
-
-                        MouseArea {
-                            id: cancelRestartArea
-                            anchors.fill: parent
-                            onClicked: settingsPage.restartConfirmVisible = false
-                        }
-                    }
-
-                    Rectangle {
-                        width: 56
-                        height: 24
-                        radius: 6
-                        color: confirmRestartArea.pressed ? Theme.primaryDark : Theme.primary
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "确认"
-                            color: Theme.textOnPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSmall
-                        }
-
-                        MouseArea {
-                            id: confirmRestartArea
-                            anchors.fill: parent
-                            onClicked: {
-                                settingsPage.restartConfirmVisible = false
-                                if (controller) controller.up.refreshBackend()
-                            }
-                        }
-                    }
-                }
-            }
+        open: settingsPage.restartConfirmVisible
+        icon: "refresh-cw"
+        title: "刷新后端服务？"
+        detail: "将重新连接进程内接口与会话"
+        singleLineDetail: false
+        confirmText: "刷新"
+        cancelText: "取消"
+        onClosed: settingsPage.restartConfirmVisible = false
+        onConfirmed: {
+            settingsPage.restartConfirmVisible = false
+            if (controller) controller.up.refreshBackend()
         }
     }
 }

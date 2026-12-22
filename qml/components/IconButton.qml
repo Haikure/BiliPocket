@@ -1,20 +1,21 @@
 import QtQuick 2.12
-import BiliPlugin 1.0
 import ".."
+import "." as Components
 
 Rectangle {
     id: btn
     width: 36
     height: Theme.touchMinSize
-    radius: Theme.radiusMedium
+    radius: 13
     color: btnArea.pressed
-    ? Theme.withAlpha(Theme.primary, 0.15)
-    : (active ? Theme.withAlpha(Theme.primary, 0.08) : "transparent")
+           ? Theme.withAlpha(Theme.primary, 0.18)
+           : (active ? Theme.withAlpha(Theme.primary, 0.1) : "transparent")
+    border.color: active ? Theme.withAlpha(Theme.primary, 0.32) : "transparent"
+    border.width: 1
+    scale: btnArea.pressed ? 0.92 : 1
 
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
-    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
-
-    scale: btnArea.pressed ? 0.92 : 1.0
+    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     property string icon: ""
     property string label: ""
@@ -27,10 +28,10 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 3
 
-        Text {
-            text: icon
-            font.pixelSize: Theme.fontBody
-            color: active ? Theme.primary : Theme.textTertiary
+        Components.Glyph {
+            width: 14
+            name: btn.icon
+            ink: btn.active ? Theme.primaryLight : Theme.textTertiary
             anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -38,7 +39,7 @@ Rectangle {
             text: value.length > 0 ? value : label
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontTiny
-            color: active ? Theme.primary : Theme.textSecondary
+            color: active ? Theme.primaryLight : Theme.textSecondary
             anchors.verticalCenter: parent.verticalCenter
             visible: text.length > 0
         }

@@ -1,18 +1,11 @@
 import QtQuick 2.12
 import BiliPlugin 1.0
 import ".."
+import "." as Components
 
-Rectangle {
+Components.PopupSheet {
     id: errorRoot
-    anchors.fill: parent
-    color: Theme.bgOverlay
-    visible: opacity > 0
-    opacity: hasError ? 1 : 0
     z: 100
-
-    Behavior on opacity {
-        NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic }
-    }
 
     property bool hasError: errorMessage.length > 0
     property string errorMessage: ""
@@ -22,111 +15,79 @@ Rectangle {
     signal retryClicked()
     signal dismissed()
 
-    // 拦截穿透点击
-    MouseArea { anchors.fill: parent; onClicked: {} }
+    open: hasError
+    showHeader: false
+    showClose: false
+    closeOnBackdrop: false
+    cardWidth: 236
+    contentPadding: 11
+    cardBorderColor: Theme.withAlpha(Theme.error, 0.36)
 
-    Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(parent.width * 0.85, 260)
-        height: errorCol.height + Theme.spacingLarge * 2
-        radius: Theme.radiusXL
-        color: Theme.bgCard
-        border.color: Theme.withAlpha(Theme.error, 0.3)
-        border.width: 1
+    Column {
+        width: parent.width
+        spacing: 9
 
-        // 微妙阴影效果
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -1
-            radius: parent.radius + 1
-            color: "transparent"
-            border.color: Theme.withAlpha(Theme.error, 0.1)
-            border.width: 1
-            z: -1
-        }
+        Row {
+            width: parent.width
+            spacing: 8
 
-        Column {
-            id: errorCol
-            anchors.centerIn: parent
-            spacing: Theme.spacingMedium
-            width: parent.width - Theme.spacingLarge * 2
+            Rectangle {
+                width: 24
+                height: 24
+                radius: 7
+                color: Theme.withAlpha(Theme.error, 0.14)
+                border.color: Theme.withAlpha(Theme.error, 0.3)
+                border.width: 1
+                anchors.verticalCenter: parent.verticalCenter
 
-            Text {
-                text: "⚠"
-                color: Theme.error
-                font.pixelSize: 20
-                anchors.horizontalCenter: parent.horizontalCenter
+                Components.Glyph {
+                    anchors.centerIn: parent
+                    width: 14
+                    name: "alert-triangle"
+                    ink: Theme.error
+                }
             }
 
             Text {
-                text: errorMessage
+                width: Math.max(0, parent.width - 32)
+                anchors.verticalCenter: parent.verticalCenter
+                text: errorRoot.errorMessage
                 color: Theme.textPrimary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
                 wrapMode: Text.Wrap
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
                 maximumLineCount: 3
                 elide: Text.ElideRight
                 lineHeight: 1.3
             }
+        }
 
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.spacingLarge
+        Row {
+            width: parent.width
+            spacing: 6
 
-                // 重试按钮
-                Rectangle {
-                    width: 60; height: Theme.buttonHeight
-                    radius: Theme.radiusRound
-                    color: retryArea.pressed ? Theme.primaryDark : Theme.primary
+            Components.Action {
+                objectName: "errorOverlayDismiss"
+                width: (parent.width - 6) / 2
+                height: 26
+                textSize: 10
+                label: errorRoot.dismissText
+                ink: Theme.textSecondary
+                color: pressed ? Theme.border : Theme.bgTertiary
+                border.color: Theme.border
+                onClicked: errorRoot.dismissed()
+            }
 
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
-                    scale: retryArea.pressed ? 0.93 : 1.0
-
-                    Text {
-                        text: retryText
-                        color: Theme.textOnPrimary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontBody
-                        font.bold: true
-                        anchors.centerIn: parent
-                    }
-
-                    MouseArea {
-                        id: retryArea
-                        anchors.fill: parent
-                        onClicked: errorRoot.retryClicked()
-                    }
-                }
-
-                // 关闭按钮
-                Rectangle {
-                    width: 60; height: Theme.buttonHeight
-                    radius: Theme.radiusRound
-                    color: dismissArea.pressed ? Theme.bgTertiary : "transparent"
-                    border.color: Theme.borderLight
-                    border.width: 1
-
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                    scale: dismissArea.pressed ? 0.93 : 1.0
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
-
-                    Text {
-                        text: dismissText
-                        color: Theme.textSecondary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontBody
-                        anchors.centerIn: parent
-                    }
-
-                    MouseArea {
-                        id: dismissArea
-                        anchors.fill: parent
-                        onClicked: errorRoot.dismissed()
-                    }
-                }
+            Components.Action {
+                objectName: "errorOverlayRetry"
+                width: (parent.width - 6) / 2
+                height: 26
+                textSize: 10
+                iconSize: 12
+                icon: "refresh-cw"
+                label: errorRoot.retryText
+                primary: true
+                onClicked: errorRoot.retryClicked()
             }
         }
     }

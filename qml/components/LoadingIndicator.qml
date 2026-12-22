@@ -1,100 +1,54 @@
 import QtQuick 2.12
-import BiliPlugin 1.0
 import ".."
 
 Item {
     id: loadingRoot
-    width: parent ? parent.width : 100
-    height: contentColumn.implicitHeight + Theme.spacingSmall * 2
-    visible: running
+    width: parent ? parent.width : 190
+    height: contentColumn.implicitHeight + 20
+    visible: opacity > 0
+    enabled: running
     opacity: running ? 1 : 0
+    scale: running ? 1.0 : 0.94
     z: 50
-
     property bool running: false
-    property string message: "加载中..."
+    property string message: "加载中…"
     property bool cancelEnabled: true
     property string cancelText: "取消"
-
     signal cancelRequested()
 
-    Behavior on opacity {
-        NumberAnimation { duration: Theme.animNormal }
-    }
+    Behavior on opacity { NumberAnimation { duration: loadingRoot.running ? 150 : 120; easing.type: Easing.OutCubic } }
+    Behavior on scale { NumberAnimation { duration: loadingRoot.running ? 180 : 120; easing.type: Easing.OutCubic } }
 
+    Rectangle {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 16, 180)
+        height: parent.height
+        radius: 10
+        color: Theme.withAlpha(Theme.bgSecondary, 0.96)
+        border.color: Theme.borderLight
+    }
     Column {
         id: contentColumn
         anchors.centerIn: parent
-        spacing: Theme.spacingSmall
-
-        Row {
+        spacing: 6
+        Glyph {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 6
-
-            Repeater {
-                model: 3
-                Rectangle {
-                    width: 6; height: 6
-                    radius: 3
-                    color: Theme.primary
-                    opacity: 0.3
-
-                    SequentialAnimation on opacity {
-                        running: loadingRoot.running
-                        loops: Animation.Infinite
-                        PropertyAction { value: 0.3 }
-                        PauseAnimation { duration: index * 180 }
-                        NumberAnimation { from: 0.3; to: 1.0; duration: 350; easing.type: Easing.InOutSine }
-                        NumberAnimation { from: 1.0; to: 0.3; duration: 350; easing.type: Easing.InOutSine }
-                        PauseAnimation { duration: (2 - index) * 180 }
-                    }
-
-                    SequentialAnimation on scale {
-                        running: loadingRoot.running
-                        loops: Animation.Infinite
-                        PropertyAction { value: 1.0 }
-                        PauseAnimation { duration: index * 180 }
-                        NumberAnimation { from: 1.0; to: 1.4; duration: 350; easing.type: Easing.InOutSine }
-                        NumberAnimation { from: 1.4; to: 1.0; duration: 350; easing.type: Easing.InOutSine }
-                        PauseAnimation { duration: (2 - index) * 180 }
-                    }
-                }
-            }
+            width: 22; name: "loader-circle"; ink: Theme.primaryLight
+            spinning: loadingRoot.visible
         }
-
         Text {
+            anchors.horizontalCenter: parent.horizontalCenter
             text: loadingRoot.message
-            color: Theme.textTertiary
+            color: Theme.textSecondary
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontTiny
-            anchors.horizontalCenter: parent.horizontalCenter
+            font.pixelSize: 10
         }
-
-        Rectangle {
-            visible: loadingRoot.cancelEnabled
-            height: 20
-            width: cancelTextItem.implicitWidth + 16
-            radius: 10
-            color: cancelArea.pressed
-                   ? Theme.withAlpha(Theme.primary, 0.18)
-                   : Theme.withAlpha(Theme.primary, 0.08)
-            border.color: Theme.withAlpha(Theme.primary, 0.25)
-            border.width: 1
+        Action {
             anchors.horizontalCenter: parent.horizontalCenter
-
-            Text {
-                id: cancelTextItem
-                anchors.centerIn: parent
-                text: loadingRoot.cancelText
-                color: Theme.textSecondary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontTiny
-            }
-
-            MouseArea {
-                id: cancelArea
-                anchors.fill: parent
-                onClicked: loadingRoot.cancelRequested()
-            }
+            visible: loadingRoot.cancelEnabled
+            label: loadingRoot.cancelText
+            height: 22; textSize: 9; flat: true
+            onClicked: loadingRoot.cancelRequested()
         }
     }
 }

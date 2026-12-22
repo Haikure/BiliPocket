@@ -1,12 +1,13 @@
 import QtQuick 2.12
 import BiliPlugin 1.0
 import ".."
+import "." as Components
 
 Rectangle {
     id: titleBar
     width: parent ? parent.width : 320
     height: Theme.titleBarHeight
-    color: Theme.bgSecondary
+    color: "transparent"
     z: 10
 
     property string title: ""
@@ -14,70 +15,49 @@ Rectangle {
     property bool showBack: true
     property bool showSearch: false
     property bool showHome: true
-    property int titleSideReserve: showSearch && showHome ? 76 : 55
-    property int titleRightReserve: titleSideReserve
+    property int titleSideReserve: showBack ? 42 : 12
+    property int titleRightReserve: (showSearch ? 36 : 0) + (showHome ? 36 : 4)
 
     signal backClicked()
     signal searchClicked()
     signal homeClicked()
 
-    // ── 返回按钮 ──
     Rectangle {
-        id: backBtn
-        visible: showBack
-        width: 56
-        height: parent.height
-        color: "transparent"
-        anchors.left: parent.left
-        anchors.leftMargin: 10
-        anchors.verticalCenter: parent.verticalCenter
+        id: backCore
+        visible: titleBar.showBack
+        x: 4
+        y: 1
+        width: 30
+        height: 26
+        radius: 13
+        color: backArea.pressed ? Theme.withAlpha(Theme.primary, 0.22) : Theme.bgSecondary
+        border.color: backArea.pressed ? Theme.primary : Theme.border
+        border.width: 1
+        scale: backArea.pressed ? 0.92 : 1
+        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+        Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-        Rectangle {
-            id: backBtnCore
+        Components.Glyph {
             anchors.centerIn: parent
-            width: 38; height: 22
-            radius: Theme.radiusMedium
-            color: backArea.pressed
-            ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
-
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-            Row {
-                anchors.centerIn: parent
-                spacing: 2
-
-                Text {
-                    text: "‹"
-                    color: Theme.primary
-                    font.pixelSize: Theme.fontLarge
-                    font.bold: true
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                    text: "返回"
-                    color: Theme.primary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSmall
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
+            width: 16
+            name: "chevron-left"
+            ink: Theme.primaryLight
         }
 
         MouseArea {
             id: backArea
             anchors.fill: parent
-            anchors.margins: -10
+            anchors.margins: -5
             onClicked: titleBar.backClicked()
         }
     }
 
-    // ── 标题 ──
     Row {
         id: titleGroup
-        property int maxWidth: Math.max(0, parent.width - titleBar.titleSideReserve - titleBar.titleRightReserve)
+        property int maxWidth: Math.max(0, titleBar.width - titleBar.titleSideReserve - titleBar.titleRightReserve)
         anchors.verticalCenter: parent.verticalCenter
         x: titleBar.titleSideReserve + (maxWidth - width) / 2
-        width: Math.min(maxWidth, titleText.implicitWidth + (suffixText.visible ? spacing + suffixText.implicitWidth : 0))
+        width: Math.min(maxWidth, titleText.implicitWidth + (suffixText.visible ? 4 + suffixText.implicitWidth : 0))
         height: parent.height
         spacing: suffixText.visible ? 4 : 0
 
@@ -88,7 +68,7 @@ Rectangle {
             color: Theme.textPrimary
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontMedium
-            font.bold: true
+            font.weight: Font.Medium
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
             horizontalAlignment: suffixText.visible ? Text.AlignRight : Text.AlignHCenter
@@ -105,73 +85,63 @@ Rectangle {
         }
     }
 
-    // ── 搜索按钮 ──
     Rectangle {
-        id: searchBtn
-        visible: showSearch
-        width: 36
-        height: parent.height
-        color: "transparent"
-        anchors.right: parent.right
-        anchors.rightMargin: titleBar.showHome ? 36 : 0
-        anchors.verticalCenter: parent.verticalCenter
+        id: searchCore
+        visible: titleBar.showSearch
+        anchors.right: homeCore.left
+        anchors.rightMargin: titleBar.showHome ? 2 : 0
+        y: 1
+        width: 30
+        height: 26
+        radius: 13
+        color: searchArea.pressed ? Theme.withAlpha(Theme.primary, 0.22) : Theme.bgSecondary
+        border.color: searchArea.pressed ? Theme.primary : Theme.border
+        border.width: 1
+        scale: searchArea.pressed ? 0.92 : 1
+        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+        Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-        Rectangle {
+        Components.Glyph {
             anchors.centerIn: parent
-            width: 28; height: 22
-            radius: Theme.radiusMedium
-            color: searchArea.pressed
-            ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
-
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-            Canvas {
-                anchors.centerIn: parent
-                width: 16
-                height: 16
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = Theme.primary
-                    ctx.lineWidth = 1.8
-                    ctx.lineCap = "round"
-                    ctx.beginPath()
-                    ctx.arc(7, 7, 5, 0, Math.PI * 2)
-                    ctx.stroke()
-                    ctx.beginPath()
-                    ctx.moveTo(11, 11)
-                    ctx.lineTo(15, 15)
-                    ctx.stroke()
-                }
-            }
+            width: 15
+            name: "search"
+            ink: Theme.primaryLight
         }
 
         MouseArea {
             id: searchArea
             anchors.fill: parent
+            anchors.margins: -5
             onClicked: titleBar.searchClicked()
         }
     }
 
-    HomeButton {
+    // A geometry-only anchor keeps the search button beside the home button.
+    Item {
+        id: homeCore
+        visible: false
+        anchors.right: parent.right
+        anchors.rightMargin: 4
+        y: 1
+        width: titleBar.showHome ? 30 : 0
+        height: 26
+    }
+
+    Components.HomeButton {
+        id: homeButton
+        visible: titleBar.showHome
         anchors.right: parent.right
         anchors.rightMargin: 4
         anchors.verticalCenter: parent.verticalCenter
-        height: parent.height
-        visible: titleBar.showHome
+        height: titleBar.height
         onClicked: titleBar.homeClicked()
     }
 
-    // ── 底部分割线 + 微光效果 ──
     Rectangle {
-        width: parent.width; height: 1
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.bottom: parent.bottom
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 0.3; color: Theme.withAlpha(Theme.primary, 0.3) }
-            GradientStop { position: 0.7; color: Theme.withAlpha(Theme.primary, 0.3) }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
+        height: 1
+        color: Theme.withAlpha(Theme.border, 0.58)
     }
 }

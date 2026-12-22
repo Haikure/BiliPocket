@@ -25,6 +25,14 @@ bool ContentApi::dispatch(const QString &path, const Params &q, Callback cb) {
     handleRanking(q, std::move(cb));
     return true;
   }
+  if (path == QLatin1String("/popular/weekly/list")) {
+    handleWeeklySeriesList(std::move(cb));
+    return true;
+  }
+  if (path == QLatin1String("/popular/weekly/one")) {
+    handleWeeklySeriesOne(q, std::move(cb));
+    return true;
+  }
   if (path == QLatin1String("/dynamic/feed")) {
     handleDynamicFeed(q, std::move(cb));
     return true;
@@ -327,6 +335,26 @@ void ContentApi::handleRanking(const Params &q, Callback cb) {
   params.insert(QStringLiteral("type"), typ);
   m_upstream->wbiRequest(
       QStringLiteral("https://api.bilibili.com/x/web-interface/ranking/v2"), params, "GET",
+      [cb = std::move(cb)](const UpstreamResponse &r) { replyUpstreamJson(r, cb); });
+}
+
+void ContentApi::handleWeeklySeriesList(Callback cb) {
+  m_upstream->request(
+      QStringLiteral("https://api.bilibili.com/x/web-interface/popular/series/list"), {}, "GET",
+      [cb = std::move(cb)](const UpstreamResponse &r) { replyUpstreamJson(r, cb); });
+}
+
+void ContentApi::handleWeeklySeriesOne(const Params &q, Callback cb) {
+  int number = 0;
+  QString err;
+  if (!getIntParam(q, QStringLiteral("number"), 1, 0, false, &number, &err)) {
+    if (cb) cb(false, -1, err, {});
+    return;
+  }
+  Params params;
+  params.insert(QStringLiteral("number"), QString::number(number));
+  m_upstream->wbiRequest(
+      QStringLiteral("https://api.bilibili.com/x/web-interface/popular/series/one"), params, "GET",
       [cb = std::move(cb)](const UpstreamResponse &r) { replyUpstreamJson(r, cb); });
 }
 
@@ -772,11 +800,13 @@ void ContentApi::handleVideoComments(const Params &q, Callback cb) {
     o.insert(QStringLiteral("offset"), offset);
     paginationStr = QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
   }
-  int mode = sortVal + 2;
-  if (!getIntParam(q, QStringLiteral("mode"), 0, sortVal + 2, true, &mode, &err)) {
+  const int defaultMode = (sortVal == 0) ? 2 : 3;
+  int mode = defaultMode;
+  if (!getIntParam(q, QStringLiteral("mode"), 0, defaultMode, true, &mode, &err)) {
     if (cb) cb(false, -1, err, {});
     return;
   }
+  if (mode != 2 && mode != 3) mode = defaultMode;
 
   const bool useMain = m_auth->snapshot().sessdata.isEmpty() || !paginationStr.isEmpty();
   if (useMain) {
@@ -785,12 +815,14 @@ void ContentApi::handleVideoComments(const Params &q, Callback cb) {
     params.insert(QStringLiteral("oid"), QString::number(oid));
     params.insert(QStringLiteral("mode"), QString::number(mode));
     params.insert(QStringLiteral("ps"), QString::number(ps));
+    params.insert(QStringLiteral("plat"), QStringLiteral("1"));
+    params.insert(QStringLiteral("web_location"), QStringLiteral("1315875"));
     params.insert(QStringLiteral("pagination_str"),
                   paginationStr.isEmpty() ? QStringLiteral("{\"offset\":\"\"}") : paginationStr);
-    m_upstream->request(QStringLiteral("https://api.bilibili.com/x/v2/reply/main"), params, "GET",
-                        [cb = std::move(cb)](const UpstreamResponse &r) {
-                          replyUpstreamJson(r, cb);
-                        });
+    m_upstream->wbiRequest(QStringLiteral("https://api.bilibili.com/x/v2/reply/wbi/main"), params,
+                           "GET", [cb = std::move(cb)](const UpstreamResponse &r) {
+                             replyUpstreamJson(r, cb);
+                           });
   } else {
     Params params;
     params.insert(QStringLiteral("type"), QString::number(typ));

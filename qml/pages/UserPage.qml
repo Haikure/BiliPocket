@@ -10,6 +10,8 @@ Rectangle {
     color: Theme.bgPrimary
 
     property var controller: null
+    property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
     signal backClicked()
     signal homeRequested()
     signal localPlaybackRequested(var mediaTask)
@@ -26,24 +28,81 @@ Rectangle {
     property bool recentHistorySearchMode: false
     property string recentHistoryKeyword: ""
     property bool loginPanelVisible: false
-    property int previousFavView: 0
-    property int lastAnimatedFavView: 0
-    readonly property bool profileImagesActive: visible && isManagedViewCurrent(0)
-    readonly property bool favoriteFolderImagesActive: visible && isManagedViewCurrent(1)
-    readonly property bool favoriteItemImagesActive: visible && isManagedViewCurrent(2)
-    readonly property bool recentHistoryImagesActive: visible && isManagedViewCurrent(3)
-    readonly property bool loginImagesActive: visible && loginArea.visible
+    property bool smsUrlPopupVisible: false
+    property bool qrZoomVisible: false
+    property int _lastViewDepth: 0
+    property int _lastNormalizedView: 0
+    property int retiringSubView: -1
+    property real subViewOffsetX: 0
+
+    Timer {
+        id: subViewRetireTimer
+        interval: 120
+        repeat: false
+        onTriggered: userPage.retiringSubView = -1
+    }
+
+    function currentViewDepth(view, loginOpen) {
+        if (loginOpen) return 1
+        if (view === 2 || view === 5 || view === 6 || view === 8) return 2
+        if (view === 1 || view === 3 || view === 4 || view === 7) return 1
+        return 0
+    }
+
+    function playSubViewTransition(forward) {
+        subViewTransition.stop()
+        subViewOffsetX = forward ? 12 : -12
+        subViewTransition.from = subViewOffsetX
+        subViewTransition.start()
+    }
+
+    NumberAnimation {
+        id: subViewTransition
+        target: userPage
+        property: "subViewOffsetX"
+        to: 0
+        duration: Theme.animNormal
+        easing.type: Easing.OutCubic
+        onFinished: {
+            if (userPage.retiringSubView >= 0) subViewRetireTimer.restart()
+        }
+    }
+    property bool imagesUnlocked: false
+    readonly property bool profileImagesActive: visible && imagesUnlocked && isManagedViewCurrent(0)
+    readonly property bool favoriteFolderImagesActive: visible && imagesUnlocked && isManagedViewCurrent(1)
+    readonly property bool favoriteItemImagesActive: visible && imagesUnlocked && isManagedViewCurrent(2)
+    readonly property bool recentHistoryImagesActive: visible && imagesUnlocked && isManagedViewCurrent(3)
+    readonly property bool loginImagesActive: visible && imagesUnlocked && loginArea.visible
+
+    function syncImagesUnlocked() {
+        if (visible && !pageTransitionActive) imagesUnlocked = true
+        else if (!visible) imagesUnlocked = false
+    }
+
+    onPageTransitionActiveChanged: syncImagesUnlocked()
 
     function bumpFont(size) {
         return size + 1
     }
 
-    function drawCacheIcon(ctx) {
-        ctx.beginPath()
-        ctx.moveTo(8, 1.5); ctx.lineTo(8, 10)
-        ctx.moveTo(4.5, 6.5); ctx.lineTo(8, 10); ctx.lineTo(11.5, 6.5)
-        ctx.moveTo(2, 10); ctx.lineTo(2, 14); ctx.lineTo(14, 14); ctx.lineTo(14, 10)
-        ctx.stroke()
+    function dispatchProfileAction(action) {
+        if (action === "downloads") favView = 7
+        else if (action === "settings") favView = 4
+        else if (action === "favorites") openFavorites()
+        else if (action === "watchLater") watchLaterRequested()
+        else if (action === "logout") { if (controller) controller.auth.logout() }
+        else if (action === "history") {
+            recentHistoryContentX = 0
+            recentHistoryForceStart = true
+            recentHistorySearchMode = false
+            recentHistoryKeyword = ""
+            if (controller && controller.history) {
+                controller.history.clearHistorySearch()
+                controller.history.fetchRecentHistory()
+            }
+            if (recentLoader.item && recentLoader.item.resetPosition) recentLoader.item.resetPosition()
+            favView = 3
+        }
     }
 
     function normalizedFavView(view) {
@@ -55,28 +114,19 @@ Rectangle {
     }
 
     function shouldShowManagedView(viewId) {
-        return normalizedFavView(favView) === viewId || previousFavView === viewId
-    }
-
-    function managedViewOffset(viewId) {
-        var currentView = normalizedFavView(favView)
-        if (currentView === viewId)
-            return 0
-        return viewId < currentView ? -10 : 10
+        return normalizedFavView(favView) === viewId
     }
 
     function openFavorites() {
+        if (controller && controller.favorite) controller.favorite.fetchFavoriteFolders()
         favView = 1
-        // 延后到下一帧触发，避免切换视图瞬间阻塞 UI
-        if (controller) Qt.callLater(function() { controller.favorite.fetchFavoriteFolders() })
     }
 
     function openFavoriteDetail(fid, title) {
         currentFavId = fid
         currentFavTitle = title
+        if (controller && controller.favorite) controller.favorite.fetchFavoriteItems(fid, 1, 20)
         favView = 2
-        // 延后到下一帧触发，避免进入详情时 UI 卡顿
-        if (controller) Qt.callLater(function() { controller.favorite.fetchFavoriteItems(fid, 1, 20) })
     }
 
     function doHistorySearch(keyword) {
@@ -116,7 +166,30 @@ Rectangle {
     }
 
     function backInternal() {
-        if (favView === 7) { favView = 0; return }
+        if (qrZoomVisible) {
+            qrZoomVisible = false
+            return
+        }
+        if (smsUrlPopupVisible) {
+            smsUrlPopupVisible = false
+            return
+        }
+        if (favView === 3 && recentLoader.item && recentLoader.item.deleteConfirmVisible) {
+            recentLoader.item.deleteConfirmVisible = false
+            return
+        }
+        if (settingsLoader.item && settingsLoader.item.restartConfirmVisible) {
+            settingsLoader.item.restartConfirmVisible = false
+            return
+        }
+        if (favView === 7) {
+            if (downloadsLoader.item && downloadsLoader.item.deleteWithFilesConfirmVisible) {
+                downloadsLoader.item.deleteWithFilesConfirmVisible = false
+                return
+            }
+            favView = 0
+            return
+        }
         if (loginPanelVisible && (!controller || !controller.loggedIn)) {
             loginPanelVisible = false
             return
@@ -157,10 +230,15 @@ Rectangle {
     }
 
     Component.onCompleted: {
+        syncImagesUnlocked()
+        if (controller && controller.loggedIn && controller.auth) {
+            controller.auth.refreshUserInfoIfStale()
+        }
         console.log("[UserPage] Created");
     }
 
     onVisibleChanged: {
+        syncImagesUnlocked()
         if (visible && controller && controller.loggedIn) {
             Qt.callLater(function() {
                 if (visible && controller && controller.loggedIn) {
@@ -174,29 +252,47 @@ Rectangle {
     }
 
     onFavViewChanged: {
+        var prevView = _lastNormalizedView
         var nextView = normalizedFavView(favView)
+        _lastNormalizedView = nextView
         if (nextView === 4) settingsCreated = true
-        if (nextView === lastAnimatedFavView)
+        subViewRetireTimer.stop()
+        if (prevView !== nextView && (prevView === 1 || prevView === 2 || prevView === 3 || prevView === 7)) {
+            retiringSubView = prevView
+        } else {
+            retiringSubView = -1
+        }
+        var nextDepth = currentViewDepth(favView, loginPanelVisible)
+        var forward = nextDepth >= _lastViewDepth
+        _lastViewDepth = nextDepth
+        if (!visible || pageTransitionActive) {
+            if (retiringSubView >= 0) subViewRetireTimer.restart()
             return
-        previousFavView = lastAnimatedFavView
-        lastAnimatedFavView = nextView
-        favViewTransitionCleanup.restart()
+        }
+        playSubViewTransition(forward)
+    }
+
+    onLoginPanelVisibleChanged: {
+        if (!loginPanelVisible) {
+            smsUrlPopupVisible = false
+            qrZoomVisible = false
+        }
+        var nextDepth = currentViewDepth(favView, loginPanelVisible)
+        var forward = nextDepth >= _lastViewDepth
+        _lastViewDepth = nextDepth
+        if (visible && !pageTransitionActive) {
+            playSubViewTransition(forward)
+        }
     }
 
     Component.onDestruction: {
         console.log("[UserPage] Destroyed, cleaning up");
         // 页面销毁时清空图片源，防止后台线程继续访问
         if (qrcodeImg) qrcodeImg.source = "";
+        if (zoomQrcodeImg) zoomQrcodeImg.source = "";
         // 取消轮询
         if (qrcodePollTimer) qrcodePollTimer.running = false;
         if (controller && loginPanelVisible) controller.auth.cancelLogin()
-    }
-
-    Timer {
-        id: favViewTransitionCleanup
-        interval: Theme.animNormal
-        repeat: false
-        onTriggered: previousFavView = lastAnimatedFavView
     }
 
     Connections {
@@ -204,9 +300,15 @@ Rectangle {
         function onLoginStateChanged() {
             if (controller && controller.loggedIn) {
                 loginPanelVisible = false
+                smsUrlPopupVisible = false
+                qrZoomVisible = false
+                if (controller.auth) controller.auth.refreshUserInfoIfStale()
             } else {
                 favView = 0
             }
+        }
+        function onQrcodeChanged() {
+            if (!controller || !controller.qrcodeUrl) qrZoomVisible = false
         }
     }
 
@@ -214,7 +316,6 @@ Rectangle {
         id: titleBar
         title: {
             if (favView === 7) return "我的缓存"
-            if (!controller || !controller.loggedIn) return loginPanelVisible ? "扫码登录" : "个人中心"
             if (favView === 1) return "我的收藏夹"
             if (favView === 2) return currentFavTitle.length > 0 ? currentFavTitle : "收藏夹"
             if (favView === 3) return "最近观看"
@@ -222,6 +323,7 @@ Rectangle {
             if (favView === 5) return "字幕设置"
             if (favView === 6) return "偏好设置"
             if (favView === 8) return "播放线路"
+            if (!controller || !controller.loggedIn) return loginPanelVisible ? "扫码登录" : "个人中心"
             return "个人中心"
         }
         showBack: true
@@ -232,264 +334,40 @@ Rectangle {
         onSearchClicked: historySearchKeyboard.open(userPage.recentHistoryKeyword)
     }
 
-    Loader {
+    Item {
+        id: downloadsViewContainer
         anchors.top: titleBar.bottom; anchors.bottom: parent.bottom
         anchors.left: parent.left; anchors.right: parent.right
-        active: userPage.favView === 7
-        asynchronous: true
-        visible: active
+        visible: userPage.favView === 7
+        enabled: visible
         z: 5
-        sourceComponent: Component {
-            DownloadsPage {
-                queue: controller ? controller.downloadQueue : null
-                onPlayRequested: userPage.localPlaybackRequested(mediaTask)
-            }
-        }
-    }
+        transform: Translate { x: userPage.subViewOffsetX }
 
-    // ====== 未登录：个人中心占位 ======
-    Item {
-        id: loggedOutProfileArea
-        visible: (!controller || !controller.loggedIn) && !loginPanelVisible && favView === 0
-        anchors.top: titleBar.bottom
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-
-        Flickable {
+        Loader {
+            id: downloadsLoader
             anchors.fill: parent
-            anchors.margins: Theme.spacingLarge
-            contentHeight: loggedOutColumn.height
-            clip: true
-
-            Column {
-                id: loggedOutColumn
-                width: parent.width - Theme.spacingLarge * 2
-                spacing: Theme.spacingLarge
-                anchors.horizontalCenter: parent.horizontalCenter
-
-                Row {
-                    width: parent.width
-                    spacing: Theme.spacingLarge
-
-                    Rectangle {
-                        width: 60
-                        height: 60
-                        radius: Theme.radiusRound
-                        color: loginAvatarArea.pressed ? Theme.withAlpha(Theme.primary, 0.18) : Theme.bgTertiary
-                        border.color: Theme.withAlpha(Theme.primary, 0.45)
-                        border.width: 2
-
-                        Canvas {
-                            anchors.centerIn: parent
-                            width: 28
-                            height: 28
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                ctx.strokeStyle = Theme.primary
-                                ctx.fillStyle = Theme.withAlpha(Theme.primary, 0.18)
-                                ctx.lineWidth = 2
-                                ctx.lineCap = "round"
-                                ctx.lineJoin = "round"
-                                ctx.beginPath()
-                                ctx.moveTo(8, 12)
-                                ctx.lineTo(8, 9)
-                                ctx.bezierCurveTo(8, 4.5, 20, 4.5, 20, 9)
-                                ctx.lineTo(20, 12)
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.moveTo(9, 12)
-                                ctx.lineTo(19, 12)
-                                ctx.quadraticCurveTo(23, 12, 23, 16)
-                                ctx.lineTo(23, 20)
-                                ctx.quadraticCurveTo(23, 24, 19, 24)
-                                ctx.lineTo(9, 24)
-                                ctx.quadraticCurveTo(5, 24, 5, 20)
-                                ctx.lineTo(5, 16)
-                                ctx.quadraticCurveTo(5, 12, 9, 12)
-                                ctx.fill()
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.arc(14, 18, 1.6, 0, Math.PI * 2)
-                                ctx.fillStyle = Theme.primary
-                                ctx.fill()
-                            }
-                        }
-
-                        MouseArea {
-                            id: loginAvatarArea
-                            anchors.fill: parent
-                            onClicked: userPage.openLoginPanel()
-                        }
-                    }
-
-                    Item {
-                        width: 190
-                        height: loginInfoColumn.height
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Column {
-                            id: loginInfoColumn
-                            width: parent.width
-                            spacing: Theme.spacingSmall
-
-                            Text {
-                                text: "点击登录"
-                                color: loginNameArea.pressed ? Theme.primaryDark : Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontMedium)
-                                font.bold: true
-                            }
-
-                            Text {
-                                width: 180
-                                text: "登录后可查看收藏夹、稍后再看和观看历史"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontBody)
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-
-                        MouseArea {
-                            id: loginNameArea
-                            anchors.fill: parent
-                            onClicked: userPage.openLoginPanel()
-                        }
-                    }
-                }
-
-                Row {
-                    width: parent.width
-                    spacing: Theme.spacingSmall
-                    anchors.horizontalCenter: parent.horizontalCenter
-
-                    readonly property real colW: (width - Theme.spacingSmall * 2) / 3
-
-                    Column {
-                        width: parent.colW
-                        spacing: 4
-                        Text { width: parent.width; text: "--"; color: Theme.textTertiary; font.family: Theme.fontFamily; font.pixelSize: userPage.bumpFont(Theme.fontMedium); font.bold: true; horizontalAlignment: Text.AlignHCenter }
-                        Text { width: parent.width; text: "粉丝"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: userPage.bumpFont(Theme.fontSmall); horizontalAlignment: Text.AlignHCenter }
-                    }
-                    Column {
-                        width: parent.colW
-                        spacing: 4
-                        Text { width: parent.width; text: "--"; color: Theme.textTertiary; font.family: Theme.fontFamily; font.pixelSize: userPage.bumpFont(Theme.fontMedium); font.bold: true; horizontalAlignment: Text.AlignHCenter }
-                        Text { width: parent.width; text: "关注"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: userPage.bumpFont(Theme.fontSmall); horizontalAlignment: Text.AlignHCenter }
-                    }
-                    Column {
-                        width: parent.colW
-                        spacing: 4
-                        Text { width: parent.width; text: "--"; color: Theme.textTertiary; font.family: Theme.fontFamily; font.pixelSize: userPage.bumpFont(Theme.fontMedium); font.bold: true; horizontalAlignment: Text.AlignHCenter }
-                        Text { width: parent.width; text: "硬币"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: userPage.bumpFont(Theme.fontSmall); horizontalAlignment: Text.AlignHCenter }
-                    }
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Theme.spacingLarge
-
-                    Repeater {
-                        model: [
-                            { label: "缓存", action: "downloads" },
-                            { label: "收藏夹", action: "login" },
-                            { label: "最近观看", action: "login" },
-                            { label: "稍后再看", action: "login" },
-                            { label: "设置", action: "settings" }
-                        ]
-                        Column {
-                            spacing: 6
-                            Rectangle {
-                                width: 36
-                                height: 36
-                                radius: 18
-                                color: lockedEntryArea.pressed ? Theme.withAlpha(Theme.primary, 0.18) : Theme.withAlpha(Theme.primary, modelData.action !== "login" ? 0.12 : 0.08)
-                                border.color: Theme.withAlpha(Theme.primary, modelData.action !== "login" ? 0.35 : 0.2)
-                                border.width: 1
-                                Canvas {
-                                    anchors.centerIn: parent
-                                    width: 16
-                                    height: 16
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.strokeStyle = modelData.action !== "login" ? Theme.primary : Theme.textTertiary
-                                        ctx.fillStyle = Theme.withAlpha(ctx.strokeStyle, modelData.action !== "login" ? 0.18 : 0.12)
-                                        ctx.lineWidth = 1.4
-                                        ctx.lineCap = "round"
-                                        ctx.lineJoin = "round"
-                                        if (modelData.action === "downloads") {
-                                            userPage.drawCacheIcon(ctx)
-                                        } else if (modelData.action === "settings") {
-                                            ctx.beginPath()
-                                            ctx.arc(8, 8, 4.5, 0, Math.PI * 2)
-                                            ctx.stroke()
-                                            ctx.beginPath()
-                                            ctx.arc(8, 8, 1.6, 0, Math.PI * 2)
-                                            ctx.fill()
-                                            ctx.beginPath()
-                                            ctx.moveTo(8, 1.5)
-                                            ctx.lineTo(8, 3.2)
-                                            ctx.moveTo(8, 12.8)
-                                            ctx.lineTo(8, 14.5)
-                                            ctx.moveTo(1.5, 8)
-                                            ctx.lineTo(3.2, 8)
-                                            ctx.moveTo(12.8, 8)
-                                            ctx.lineTo(14.5, 8)
-                                            ctx.stroke()
-                                        } else {
-                                            ctx.beginPath()
-                                            ctx.moveTo(5, 7)
-                                            ctx.lineTo(5, 5.5)
-                                            ctx.bezierCurveTo(5, 2.5, 11, 2.5, 11, 5.5)
-                                            ctx.lineTo(11, 7)
-                                            ctx.stroke()
-                                            ctx.beginPath()
-                                            ctx.moveTo(5.5, 7)
-                                            ctx.lineTo(10.5, 7)
-                                            ctx.quadraticCurveTo(12.5, 7, 12.5, 9)
-                                            ctx.lineTo(12.5, 11.5)
-                                            ctx.quadraticCurveTo(12.5, 13.5, 10.5, 13.5)
-                                            ctx.lineTo(5.5, 13.5)
-                                            ctx.quadraticCurveTo(3.5, 13.5, 3.5, 11.5)
-                                            ctx.lineTo(3.5, 9)
-                                            ctx.quadraticCurveTo(3.5, 7, 5.5, 7)
-                                            ctx.fill()
-                                            ctx.stroke()
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    id: lockedEntryArea
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        if (modelData.action === "downloads") {
-                                            favView = 7
-                                        } else if (modelData.action === "settings") {
-                                            favView = 4
-                                        } else {
-                                            userPage.openLoginPanel()
-                                        }
-                                    }
-                                }
-                            }
-                            Text {
-                                text: modelData.label
-                                color: modelData.action !== "login" ? Theme.textPrimary : Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                anchors.horizontalCenter: parent.horizontalCenter
-                            }
-                        }
-                    }
+            active: userPage.favView === 7 || userPage.retiringSubView === 7
+            asynchronous: true
+            visible: userPage.favView === 7 && status === Loader.Ready
+            sourceComponent: Component {
+                DownloadsPage {
+                    queue: controller ? controller.downloadQueue : null
+                    onPlayRequested: userPage.localPlaybackRequested(mediaTask)
                 }
             }
         }
+
+        Components.ListSkeleton {
+            anchors.fill: parent
+            anchors.leftMargin: 8; anchors.rightMargin: 8
+            anchors.topMargin: 2; anchors.bottomMargin: 4
+            variant: "downloads"
+            count: 2
+            visible: downloadsViewContainer.visible && downloadsLoader.status !== Loader.Ready
+        }
     }
 
-    // ====== 未登录：二维码登录 ======
+    // ====== 未登录：扫码 / 浏览器短信登录 ======
     Item {
         id: loginArea
         visible: (!controller || !controller.loggedIn) && loginPanelVisible
@@ -497,271 +375,180 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        transform: Translate { x: userPage.subViewOffsetX }
+
+        readonly property bool qrGenerating: !!(controller && controller.auth && controller.auth.generatingQrcode)
+        readonly property string smsUrl: controller && controller.auth && controller.auth.smsLoginUrl
+                                         ? controller.auth.smsLoginUrl : ""
 
         Row {
             anchors.centerIn: parent
-            spacing: Theme.spacingLarge
+            width: parent.width - 14
+            spacing: 8
 
-            // ── 二维码区域（放大！）──
             Rectangle {
-                width: 110; height: 110
-                radius: Theme.radiusLarge
-                color: "#FFFFFF"
+                id: qrCodeCard
+                objectName: "qrCodeCard"
+                width: 128; height: 128; radius: 8
                 anchors.verticalCenter: parent.verticalCenter
+                color: "white"
+                scale: qrHit.pressed ? 0.96 : 1.0
+                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
-                // 内部二维码
-                Rectangle {
-                    id: qrContainer
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    radius: Theme.radiusMedium
-                    color: "#FFFFFF"
-                    clip: true
-
-                    Image {
-                        id: qrcodeImg
-                        anchors.fill: parent
-                        source: userPage.loginImagesActive && controller ? controller.qrcodeUrl : ""
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        cache: false  // 禁用 QML 缓存，让图片提供者完全控制
-                        visible: controller ? controller.qrcodeUrl !== "" : false
-                        opacity: visible ? 1 : 0
-
-                        Behavior on opacity {
-                            NumberAnimation { duration: Theme.animNormal }
-                        }
-
-                        onStatusChanged: {
-                            if (status === Image.Error) {
-                                console.log("[QRCode] Image load error, status:", status);
-                            } else if (status === Image.Ready) {
-                                console.log("[QRCode] Image loaded successfully");
-                            }
-                        }
-                    }
-
-                    // 未获取时的占位
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Theme.spacingSmall
-                        visible: !qrcodeImg.visible
-
-                        Canvas {
-                            width: 22
-                            height: 22
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                ctx.strokeStyle = "#555555"
-                                ctx.lineWidth = 1.8
-                                ctx.lineJoin = "round"
-                                ctx.beginPath()
-                                ctx.rect(6, 2, 10, 18)
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.arc(11, 17, 0.8, 0, Math.PI * 2)
-                                ctx.fillStyle = "#555555"
-                                ctx.fill()
-                            }
-                        }
-                        Text {
-                            text: "点击获取\n二维码"
-                            color: "#555555"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            if (controller && !controller.qrcodeUrl) {
-                                controller.auth.generateQrcode();
-                            }
-                        }
-                    }
+                Image {
+                    id: qrcodeImg
+                    anchors.fill: parent; anchors.margins: 3
+                    source: userPage.loginImagesActive && controller ? controller.qrcodeUrl : ""
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    visible: controller ? controller.qrcodeUrl !== "" : false
                 }
-
-                // 蓝色边框装饰
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    color: "transparent"
-                    border.color: Theme.withAlpha(Theme.primary, 0.5)
-                    border.width: 2
-                }
-
-                // 角标
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.right: parent.right
-                    anchors.topMargin: -4
-                    anchors.rightMargin: -4
-                    width: 20; height: 20
-                    radius: Theme.radiusRound
-                    color: Theme.primary
-                    z: 2
-
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 8
+                    visible: !qrcodeImg.visible
+                    Components.Glyph {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: loginArea.qrGenerating ? 36 : 52
+                        name: loginArea.qrGenerating ? "loader-circle" : "qr-code"
+                        ink: loginArea.qrGenerating ? Theme.primary : Theme.textTertiary
+                        spinning: visible && loginArea.qrGenerating
+                    }
                     Text {
-                        anchors.centerIn: parent
-                        text: "B"
-                        color: Theme.textOnPrimary
-                        font.pixelSize: userPage.bumpFont(Theme.fontNormal)
-                        font.bold: true
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: loginArea.qrGenerating ? "正在获取…" : "点击获取二维码"
+                        font.family: Theme.fontFamily; font.pixelSize: 9
+                        color: Theme.bgTertiary
+                    }
+                }
+                MouseArea {
+                    id: qrHit
+                    anchors.fill: parent
+                    onClicked: {
+                        if (!controller) return
+                        if (controller.qrcodeUrl && controller.qrcodeUrl.length > 0) {
+                            userPage.qrZoomVisible = true
+                        } else if (!loginArea.qrGenerating) {
+                            controller.auth.generateQrcode()
+                        }
                     }
                 }
             }
 
-            // ── 说明文字 ──
             Column {
-                width: 130
-                spacing: Theme.spacingMedium
+                width: parent.width - 136
                 anchors.verticalCenter: parent.verticalCenter
+                spacing: 5
 
-                Text {
-                    text: "使用 B 站 APP"
-                    color: Theme.textPrimary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: userPage.bumpFont(Theme.fontMedium)
-                    font.bold: true
-                }
-
-                Column {
-                    spacing: Theme.spacingSmall
-
-                    Row {
-                        spacing: Theme.spacingSmall
-                        Rectangle {
-                            width: 16; height: 16
-                            radius: Theme.radiusRound
-                            color: Theme.withAlpha(Theme.primary, 0.2)
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "1"
-                                color: Theme.primary
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                font.bold: true
-                            }
-                        }
-                        Text {
-                            text: "打开 B 站 APP"
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    Row {
-                        spacing: Theme.spacingSmall
-                        Rectangle {
-                            width: 16; height: 16
-                            radius: Theme.radiusRound
-                            color: Theme.withAlpha(Theme.primary, 0.2)
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "2"
-                                color: Theme.primary
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                font.bold: true
-                            }
-                        }
-                        Text {
-                            text: "点击左上角扫一扫"
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    Row {
-                        spacing: Theme.spacingSmall
-                        Rectangle {
-                            width: 16; height: 16
-                            radius: Theme.radiusRound
-                            color: Theme.withAlpha(Theme.primary, 0.2)
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "3"
-                                color: Theme.primary
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                font.bold: true
-                            }
-                        }
-                        Text {
-                            text: "扫描左侧二维码"
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    Row {
-                       spacing: Theme.spacingSmall
-
-                        Rectangle {
-                            width: 16
-                            height: 16
-                            radius: Theme.radiusRound
-                            color: Theme.withAlpha(Theme.primary, 0.2)
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "4"
-                                color: Theme.primary
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                font.bold: true
-                            }
-                        }
-
-                        Text {
-                            text: "或进行短信登录"
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                }
-
-                // 刷新按钮
-                Rectangle {
-                    width: 80; height: Theme.buttonHeight
-                    radius: Theme.radiusRound
-                    color: refreshArea.pressed ? Theme.primaryDark : Theme.primary
-                    visible: controller ? controller.qrcodeUrl !== "" : false
-
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                    scale: refreshArea.pressed ? 0.93 : 1.0
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                Item {
+                    width: parent.width
+                    height: 22
 
                     Text {
-                        anchors.centerIn: parent
-                        text: "刷新二维码"
-                        color: Theme.textOnPrimary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                        font.bold: true
+                        anchors.left: parent.left
+                        anchors.right: qrRefreshBtn.left
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "扫码登录"
+                        font.family: Theme.fontFamily; font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: Theme.bright
+                        elide: Text.ElideRight
+                    }
+
+                    Components.Action {
+                        id: qrRefreshBtn
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 56; height: 22
+                        icon: "refresh-cw"; iconSize: 11; textSize: 9
+                        label: controller && controller.qrcodeUrl ? "刷新" : "获取"
+                        selected: true
+                        onClicked: if (controller) controller.auth.generateQrcode()
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    text: "B 站 APP 扫一扫 · 点码放大"
+                    font.family: Theme.fontFamily; font.pixelSize: 9
+                    color: Theme.textSecondary
+                    elide: Text.ElideRight
+                }
+
+                Rectangle {
+                    objectName: "smsLoginHintCard"
+                    width: parent.width
+                    height: 68
+                    radius: 8
+                    color: smsHintHit.pressed ? Theme.bgCardHover : Theme.bgSecondary
+                    border.color: smsHintHit.pressed ? Theme.primaryLight : Theme.accentLine
+                    border.width: 1
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 3
+
+                        Item {
+                            width: parent.width
+                            height: 12
+
+                            Row {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 4
+                                Components.Glyph {
+                                    width: 11; name: "compass"; ink: Theme.primaryLight
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: "浏览器短信登录"
+                                    font.family: Theme.fontFamily; font.pixelSize: 9
+                                    font.weight: Font.Medium
+                                    color: Theme.primaryLight
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            Text {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "放大"
+                                font.family: Theme.fontFamily; font.pixelSize: 8
+                                color: Theme.textTertiary
+                            }
+                        }
+
+                        Text {
+                            objectName: "smsLoginUrlText"
+                            width: parent.width
+                            text: loginArea.smsUrl.length > 0 ? loginArea.smsUrl : "正在启动本地短信服务…"
+                            font.family: Theme.fontFamily; font.pixelSize: 9
+                            font.bold: true
+                            color: Theme.bright
+                            wrapMode: Text.WrapAnywhere
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            lineHeight: 1.15
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: "同 Wi-Fi 下手机浏览器打开"
+                            font.family: Theme.fontFamily; font.pixelSize: 8
+                            color: Theme.textTertiary
+                            elide: Text.ElideRight
+                        }
                     }
 
                     MouseArea {
-                        id: refreshArea
+                        id: smsHintHit
                         anchors.fill: parent
                         onClicked: {
-                            if (controller) controller.auth.generateQrcode();
+                            if (controller && controller.auth) controller.auth.refreshSmsLoginUrl()
+                            userPage.smsUrlPopupVisible = true
                         }
                     }
                 }
@@ -780,659 +567,270 @@ Rectangle {
         }
     }
 
+    Components.PopupSheet {
+        id: smsLoginSheet
+        objectName: "smsLoginSheet"
+        z: 96
+        open: userPage.smsUrlPopupVisible && loginArea.visible
+        cardWidth: 280
+        icon: "compass"
+        title: "浏览器短信登录"
+        onClosed: userPage.smsUrlPopupVisible = false
+
+        Column {
+            width: parent.width
+            spacing: 7
+
+            Rectangle {
+                width: parent.width
+                height: smsSheetUrlText.implicitHeight + 12
+                radius: 8
+                color: Theme.bgTertiary
+                border.color: Theme.accentLine
+                border.width: 1
+
+                Text {
+                    id: smsSheetUrlText
+                    anchors.left: parent.left; anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                    text: loginArea.smsUrl.length > 0 ? loginArea.smsUrl : "本地短信登录服务未就绪"
+                    color: Theme.bright
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.bold: true
+                    wrapMode: Text.WrapAnywhere
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+
+            Text {
+                width: parent.width
+                text: "1. 手机与词典笔连接同一 Wi-Fi\n2. 在手机浏览器输入上方网址完成短信登录"
+                color: Theme.textSecondary
+                font.family: Theme.fontFamily
+                font.pixelSize: 9
+                lineHeight: 1.35
+                wrapMode: Text.Wrap
+            }
+
+            Components.Action {
+                anchors.right: parent.right
+                width: 88; height: 24
+                icon: "refresh-cw"; iconSize: 11; textSize: 9
+                label: "刷新地址"
+                onClicked: if (controller && controller.auth) controller.auth.refreshSmsLoginUrl()
+            }
+        }
+    }
+
+    // ── 二维码全屏放大弹层（覆盖标题栏，最大化扫码尺寸） ──
+    Rectangle {
+        id: qrZoomOverlay
+        objectName: "qrZoomOverlay"
+        anchors.fill: parent
+        z: 98
+        readonly property bool active: userPage.qrZoomVisible && loginArea.visible
+                                       && !!controller && controller.qrcodeUrl !== ""
+        visible: opacity > 0
+        enabled: active
+        opacity: active ? 1 : 0
+        color: Theme.withAlpha(Theme.bgPrimary, 0.94)
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: qrZoomOverlay.active ? 160 : 120
+                easing.type: qrZoomOverlay.active ? Easing.OutQuad : Easing.InQuad
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: userPage.qrZoomVisible = false
+        }
+
+        Rectangle {
+            id: qrZoomCard
+            objectName: "qrZoomCard"
+            readonly property int qrSize: Math.min(parent.width - 16, parent.height - 10)
+            width: qrSize
+            height: qrSize
+            radius: 8
+            color: "white"
+            anchors.centerIn: parent
+            scale: qrZoomOverlay.active ? 1.0 : 0.92
+            Behavior on scale {
+                NumberAnimation {
+                    duration: qrZoomOverlay.active ? 180 : 120
+                    easing.type: qrZoomOverlay.active ? Easing.OutCubic : Easing.InQuad
+                }
+            }
+
+            Image {
+                id: zoomQrcodeImg
+                anchors.fill: parent
+                anchors.margins: 2
+                source: qrZoomOverlay.visible && userPage.loginImagesActive && controller ? controller.qrcodeUrl : ""
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: false
+            }
+        }
+
+        Rectangle {
+            objectName: "qrZoomCloseButton"
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 6
+            anchors.rightMargin: 8
+            width: 26
+            height: 26
+            radius: 8
+            color: qrZoomCloseHit.pressed ? Theme.border : Theme.bgSecondary
+            border.color: Theme.borderLight
+            border.width: 1
+
+            Components.Glyph {
+                anchors.centerIn: parent
+                width: 13
+                name: "x"
+                ink: Theme.textPrimary
+            }
+
+            MouseArea {
+                id: qrZoomCloseHit
+                anchors.fill: parent
+                anchors.margins: -4
+                onClicked: userPage.qrZoomVisible = false
+            }
+        }
+    }
+
     // ====== 个人资料和子页面 ======
     Item {
-        visible: (controller && controller.loggedIn) || favView === 4 || favView === 5 || favView === 6 || favView === 8
+        visible: !loginPanelVisible && favView !== 7
         anchors.top: titleBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        transform: Translate { x: userPage.subViewOffsetX }
 
-        // ── 个人中心 ──
-        Item {
+        // ── 个人中心（已登录与未登录复用单个 ProfilePanel） ──
+        Components.ProfilePanel {
             id: profileView
+            controller: userPage.controller
+            imagesActive: userPage.profileImagesActive
             anchors.fill: parent
-            visible: controller && controller.loggedIn && userPage.shouldShowManagedView(0)
-            enabled: controller && controller.loggedIn && userPage.isManagedViewCurrent(0)
-            opacity: controller && controller.loggedIn && userPage.isManagedViewCurrent(0) ? 1 : 0
-            z: controller && controller.loggedIn && userPage.isManagedViewCurrent(0) ? 1 : 0
-            transform: Translate {
-                x: userPage.managedViewOffset(0)
-                Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-            }
-            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
-
-            Flickable {
-                anchors.fill: parent
-                anchors.margins: Theme.spacingLarge
-                contentHeight: contentColumn.height
-                clip: true
-
-                Column {
-                    id: contentColumn
-                    width: parent.width - Theme.spacingLarge * 2
-                    spacing: Theme.spacingLarge
-                    anchors.horizontalCenter: parent.horizontalCenter
-
-                    // 头像和用户名
-                    Row {
-                        width: parent.width
-                        spacing: Theme.spacingLarge
-                        anchors.horizontalCenter: parent.horizontalCenter
-
-                        // 头像
-                        Rectangle {
-                            width: 60; height: 60
-                            radius: Theme.radiusRound
-                            color: Theme.bgTertiary
-                            border.color: Theme.primary
-                            border.width: 2
-
-                            // 圆形裁剪由 image provider 的 round/ 前缀完成，无需 OpacityMask
-                            Image {
-                                id: userAvatarImage
-                                anchors.fill: parent
-                                anchors.margins: 2
-                                sourceSize: Qt.size(112, 112)
-                                source: controller && controller.userFace && userPage.profileImagesActive
-                                ? "image://bili/round/size/112x112/" + encodeURIComponent(controller.userFace) : ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                            }
-                        }
-
-                        Column {
-                            spacing: Theme.spacingSmall
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Text {
-                                text: controller ? controller.userName : ""
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontMedium)
-                                font.bold: true
-                            }
-
-                            Row {
-                                spacing: Theme.spacingSmall
-
-                                Rectangle {
-                                    width: 10; height: 10
-                                    radius: 5
-                                    color: Theme.success
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                                Text {
-                                    text: "已登录"
-                                    color: Theme.success
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: userPage.bumpFont(Theme.fontBody)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                            }
-
-                            // 等级和经验
-                            Row {
-                                spacing: Theme.spacingSmall
-
-                                Rectangle {
-                                    width: 40; height: 20
-                                    radius: Theme.radiusRound
-                                    color: Theme.primary
-                                    anchors.verticalCenter: parent.verticalCenter
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "LV" + (controller ? controller.userLevel : 0)
-                                        color: Theme.textOnPrimary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                        font.bold: true
-                                    }
-                                }
-
-                                Item {
-                                    width: 108; height: 20
-                                    anchors.verticalCenter: parent.verticalCenter
-
-                                    Rectangle {
-                                        width: parent.width
-                                        height: 5
-                                        radius: 4
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: Theme.withAlpha(Theme.bgTertiary, 0.9)
-                                        clip: true
-
-                                        Rectangle {
-                                            width: parent.width * (controller ? controller.userExpProgress : 0)
-                                            height: parent.height
-                                            radius: parent.radius
-                                            color: Theme.primary
-                                        }
-                                    }
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        anchors.bottom: parent.top
-                                        anchors.bottomMargin: 2
-                                        text: controller ? (String(controller.userExp) + "/" + String(controller.userExpNext)) : "0/0"
-                                        color: Theme.textSecondary
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: userPage.bumpFont(Theme.fontTiny)
-                                        font.bold: true
-                                    }
-                                }
-                            }
-
-                            // VIP 标签
-                            Rectangle {
-                                width: 60; height: 20
-                                radius: Theme.radiusRound
-                                color: controller && controller.userIsVip ? "#FB7299" : Theme.bgTertiary
-                                visible: controller && (controller.userIsVip || controller.userVipLabel !== "")
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: controller && controller.userVipLabel !== "" ? controller.userVipLabel : "大会员"
-                                    color: controller && controller.userIsVip ? Theme.textOnPrimary : Theme.textSecondary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                }
-                            }
-                        }
-                    }
-
-                    // 签名
-                    Text {
-                        text: controller && controller.userSign !== "" ? controller.userSign : "这个人很懒，什么都没写~"
-                        color: Theme.textSecondary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: userPage.bumpFont(Theme.fontBody)
-                        wrapMode: Text.WordWrap
-                        width: parent.width
-                    }
-
-                    // 统计数据
-                    Row {
-                        width: parent.width
-                        spacing: Theme.spacingSmall
-                        anchors.horizontalCenter: parent.horizontalCenter
-
-                        readonly property real colW: (width - Theme.spacingSmall * 2) / 3
-
-                        // 粉丝
-                        Column {
-                            width: parent.colW
-                            spacing: 4
-
-                            Text {
-                                width: parent.width
-                                text: controller ? String(controller.userFans) : "0"
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontMedium)
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                text: "粉丝"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                        }
-
-                        // 关注
-                        Column {
-                            width: parent.colW
-                            spacing: 4
-
-                            Text {
-                                width: parent.width
-                                text: controller ? String(controller.userFollowing) : "0"
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontMedium)
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                text: "关注"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                        }
-
-                        // 硬币
-                        Column {
-                            width: parent.colW
-                            spacing: 4
-
-                            Text {
-                                width: parent.width
-                                text: controller ? String(controller.userCoins) : "0"
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontMedium)
-                                font.bold: true
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                width: parent.width
-                                text: "硬币"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                        }
-                    }
-
-                    // 快捷入口：缓存 / 收藏夹 / 最近观看 / 稍后再看 / 设置
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: Theme.spacingLarge
-
-                        Column {
-                            spacing: 6
-                            Rectangle {
-                                width: 36; height: 36; radius: 18
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                color: cacheEntryArea.pressed ? Theme.withAlpha(Theme.primary, 0.2) : Theme.withAlpha(Theme.primary, 0.12)
-                                border.color: Theme.withAlpha(Theme.primary, 0.35)
-                                border.width: 1
-                                Canvas {
-                                    anchors.centerIn: parent
-                                    width: 16; height: 16
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.strokeStyle = Theme.primary
-                                        ctx.lineWidth = 1.6
-                                        ctx.lineCap = "round"
-                                        ctx.lineJoin = "round"
-                                        userPage.drawCacheIcon(ctx)
-                                    }
-                                }
-                                MouseArea {
-                                    id: cacheEntryArea
-                                    anchors.fill: parent
-                                    onClicked: userPage.favView = 7
-                                }
-                            }
-                            Text {
-                                text: "缓存"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                anchors.horizontalCenter: parent.horizontalCenter
-                            }
-                        }
-
-                        Column {
-                            spacing: 6
-
-                            Rectangle {
-                                width: 36
-                                height: 36
-                                radius: 18
-                                color: favEntryArea.pressed ? Theme.withAlpha(Theme.primary, 0.2) : Theme.withAlpha(Theme.primary, 0.12)
-                                border.color: Theme.withAlpha(Theme.primary, 0.35)
-                                border.width: 1
-                                anchors.horizontalCenter: parent.horizontalCenter
-
-                                Canvas {
-                                    anchors.centerIn: parent
-                                    width: 16
-                                    height: 16
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.fillStyle = Theme.primary
-                                        var cx = width / 2
-                                        var cy = height / 2
-                                        var outerR = 8
-                                        var innerR = 3.4
-                                        ctx.beginPath()
-                                        for (var i = 0; i < 5; i++) {
-                                            var outerAngle = (i * 72 - 90) * Math.PI / 180
-                                            var innerAngle = ((i * 72) + 36 - 90) * Math.PI / 180
-                                            var ox = cx + outerR * Math.cos(outerAngle)
-                                            var oy = cy + outerR * Math.sin(outerAngle)
-                                            var ix = cx + innerR * Math.cos(innerAngle)
-                                            var iy = cy + innerR * Math.sin(innerAngle)
-                                            if (i === 0) ctx.moveTo(ox, oy)
-                                            else ctx.lineTo(ox, oy)
-                                            ctx.lineTo(ix, iy)
-                                        }
-                                        ctx.closePath()
-                                        ctx.fill()
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: favEntryArea
-                                    anchors.fill: parent
-                                    onClicked: userPage.openFavorites()
-                                }
-                            }
-
-                            Text {
-                                text: "收藏夹"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                anchors.horizontalCenter: parent.horizontalCenter
-                            }
-                        }
-
-                        Column {
-                            spacing: 6
-
-                            Rectangle {
-                                width: 36
-                                height: 36
-                                radius: 18
-                                color: historyEntryArea.pressed ? Theme.withAlpha(Theme.primary, 0.2) : Theme.withAlpha(Theme.primary, 0.12)
-                                border.color: Theme.withAlpha(Theme.primary, 0.35)
-                                border.width: 1
-                                anchors.horizontalCenter: parent.horizontalCenter
-
-                                Canvas {
-                                    anchors.centerIn: parent
-                                    width: 16
-                                    height: 16
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.strokeStyle = Theme.primary
-                                        ctx.lineWidth = 1.8
-                                        ctx.lineCap = "round"
-                                        ctx.beginPath()
-                                        ctx.arc(9, 9, 6.5, 0, Math.PI * 2)
-                                        ctx.stroke()
-                                        ctx.beginPath()
-                                        ctx.moveTo(9, 9)
-                                        ctx.lineTo(9, 5.5)
-                                        ctx.moveTo(9, 9)
-                                        ctx.lineTo(12, 10.5)
-                                        ctx.stroke()
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: historyEntryArea
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        recentHistoryContentX = 0
-                                        recentHistoryForceStart = true
-                                        recentHistorySearchMode = false
-                                        recentHistoryKeyword = ""
-                                        if (controller && controller.history) controller.history.clearHistorySearch()
-                                        if (recentLoader.item && recentLoader.item.resetPosition) {
-                                            recentLoader.item.resetPosition()
-                                        }
-                                        favView = 3
-                                        if (controller) Qt.callLater(function() { controller.history.fetchRecentHistory() })
-                                    }
-                                }
-                            }
-
-                            Text {
-                                text: "最近观看"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                anchors.horizontalCenter: parent.horizontalCenter
-                            }
-                        }
-
-                        Column {
-                            spacing: 6
-
-                            Rectangle {
-                                width: 36
-                                height: 36
-                                radius: 18
-                                color: watchLaterEntryArea.pressed ? Theme.withAlpha(Theme.primary, 0.2) : Theme.withAlpha(Theme.primary, 0.12)
-                                border.color: Theme.withAlpha(Theme.primary, 0.35)
-                                border.width: 1
-                                anchors.horizontalCenter: parent.horizontalCenter
-
-                                Canvas {
-                                    anchors.centerIn: parent
-                                    width: 16
-                                    height: 16
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.strokeStyle = Theme.primary
-                                        ctx.lineWidth = 1.6
-                                        ctx.lineCap = "round"
-                                        ctx.beginPath()
-                                        ctx.arc(8, 8, 6, 0, Math.PI * 2)
-                                        ctx.stroke()
-                                        ctx.beginPath()
-                                        ctx.moveTo(8, 8)
-                                        ctx.lineTo(8, 4.5)
-                                        ctx.moveTo(8, 8)
-                                        ctx.lineTo(11.2, 9.4)
-                                        ctx.stroke()
-                                        ctx.beginPath()
-                                        ctx.moveTo(12.5, 3.5)
-                                        ctx.lineTo(14.5, 3.5)
-                                        ctx.moveTo(13.5, 2.2)
-                                        ctx.lineTo(13.5, 4.8)
-                                        ctx.stroke()
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: watchLaterEntryArea
-                                    anchors.fill: parent
-                                    onClicked: userPage.watchLaterRequested()
-                                }
-                            }
-
-                            Text {
-                                text: "稍后再看"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                anchors.horizontalCenter: parent.horizontalCenter
-                            }
-                        }
-
-                        Column {
-                            spacing: 6
-
-                            Rectangle {
-                                width: 36
-                                height: 36
-                                radius: 18
-                                color: settingsEntryArea.pressed ? Theme.withAlpha(Theme.primary, 0.2) : Theme.withAlpha(Theme.primary, 0.12)
-                                border.color: Theme.withAlpha(Theme.primary, 0.35)
-                                border.width: 1
-                                anchors.horizontalCenter: parent.horizontalCenter
-
-                                Canvas {
-                                    anchors.centerIn: parent
-                                    width: 16
-                                    height: 16
-                                    onPaint: {
-                                        var ctx = getContext("2d")
-                                        ctx.clearRect(0, 0, width, height)
-                                        ctx.strokeStyle = Theme.primary
-                                        ctx.lineWidth = 1.6
-                                        ctx.lineCap = "round"
-                                        ctx.beginPath()
-                                        ctx.arc(8, 8, 2.2, 0, Math.PI * 2)
-                                        ctx.stroke()
-                                        for (var i = 0; i < 8; i++) {
-                                            var a = i * Math.PI / 4
-                                            var x1 = 8 + Math.cos(a) * 4.2
-                                            var y1 = 8 + Math.sin(a) * 4.2
-                                            var x2 = 8 + Math.cos(a) * 6.8
-                                            var y2 = 8 + Math.sin(a) * 6.8
-                                            ctx.beginPath()
-                                            ctx.moveTo(x1, y1)
-                                            ctx.lineTo(x2, y2)
-                                            ctx.stroke()
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: settingsEntryArea
-                                    anchors.fill: parent
-                                    onClicked: favView = 4
-                                }
-                            }
-
-                            Text {
-                                text: "设置"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                                anchors.horizontalCenter: parent.horizontalCenter
-                            }
-                        }
-                    }
-
-                    // 退出登录按钮
-                    Rectangle {
-                        width: 120; height: Theme.buttonHeight
-                        radius: Theme.radiusRound
-                        color: "transparent"
-                        border.color: Theme.withAlpha(Theme.error, 0.5)
-                        border.width: 1
-                        anchors.horizontalCenter: parent.horizontalCenter
-
-                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "退出登录"
-                            color: Theme.withAlpha(Theme.error, 0.8)
-                            font.family: Theme.fontFamily
-                            font.pixelSize: userPage.bumpFont(Theme.fontBody)
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                if (controller) controller.auth.logout();
-                            }
-                            onPressed: parent.color = Theme.withAlpha(Theme.error, 0.1)
-                            onReleased: parent.color = "transparent"
-                        }
-                    }
-                }
-            }
+            visible: userPage.shouldShowManagedView(0)
+            enabled: userPage.isManagedViewCurrent(0)
+            z: userPage.isManagedViewCurrent(0) ? 1 : 0
+            onLoginRequested: userPage.openLoginPanel()
+            onActionRequested: userPage.dispatchProfileAction(action)
         }
 
-        // ── 收藏夹列表 ──
+        // ── 收藏夹列表（延迟按需加载，进入个人中心时不预先构建） ──
         Item {
             id: favListView
             anchors.fill: parent
             visible: userPage.shouldShowManagedView(1)
             enabled: userPage.isManagedViewCurrent(1)
-            opacity: userPage.isManagedViewCurrent(1) ? 1 : 0
             z: userPage.isManagedViewCurrent(1) ? 1 : 0
-            transform: Translate {
-                x: userPage.managedViewOffset(1)
-                Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-            }
-            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
 
-            ListView {
-                id: favList
+            Loader {
+                id: favListLoader
                 anchors.fill: parent
-                anchors.margins: Theme.spacingSmall
-                model: controller ? controller.favorite.favoriteFolderModel() : null
-                spacing: Theme.spacingSmall
-                clip: true
-
-                delegate: Rectangle {
-                    width: parent.width
-                    height: 54
-                    radius: Theme.radiusMedium
-                    color: Theme.bgSecondary
-                    border.color: Theme.withAlpha(Theme.primary, 0.15)
-                    border.width: 1
-
-                    Row {
+                active: favListView.visible || userPage.favView === 2 || userPage.retiringSubView === 1
+                asynchronous: true
+                visible: favListView.visible && status === Loader.Ready
+                sourceComponent: Component {
+                    Item {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 8
 
-                        Rectangle {
-                            width: 72
-                            height: parent.height - 2
-                            radius: Theme.radiusSmall
-                            color: Theme.bgTertiary
+                        ListView {
+                            id: favList
+                            anchors.fill: parent
+                            anchors.margins: Theme.spacingSmall
+                            model: controller ? controller.favorite.favoriteFolderModel() : null
+                            spacing: Theme.spacingSmall
                             clip: true
 
-                            Image {
-                                anchors.fill: parent
-                                sourceSize: Qt.size(144, 104)
-                                source: model.cover && userPage.favoriteFolderImagesActive ? "image://bili/" + encodeURIComponent(model.cover) : ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
+                            delegate: Rectangle {
+                                width: parent.width
+                                height: 54
+                                radius: Theme.radiusMedium
+                                color: Theme.bgSecondary
+                                border.color: Theme.withAlpha(Theme.primary, 0.15)
+                                border.width: 1
+
+                                Row {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 8
+
+                                    Rectangle {
+                                        width: 72
+                                        height: parent.height - 2
+                                        radius: Theme.radiusSmall
+                                        color: Theme.bgTertiary
+                                        clip: true
+
+                                        Image {
+                                            anchors.fill: parent
+                                            sourceSize: Qt.size(144, 104)
+                                            source: model.cover && userPage.favoriteFolderImagesActive ? "image://bili/" + encodeURIComponent(model.cover) : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                        }
+                                    }
+
+                                    Column {
+                                        width: parent.width - 90
+                                        spacing: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            text: model.title || ""
+                                            color: Theme.textPrimary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: userPage.bumpFont(Theme.fontBody)
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: "共" + (model.mediaCount || 0) + "个视频"
+                                            color: Theme.textSecondary
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: userPage.bumpFont(Theme.fontSmall)
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: userPage.openFavoriteDetail(model.id, model.title)
+                                }
                             }
                         }
 
-                        Column {
-                            width: parent.width - 90
-                            spacing: 4
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Text {
-                                text: model.title || ""
-                                color: Theme.textPrimary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontBody)
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                text: "共" + (model.mediaCount || 0) + "个视频"
-                                color: Theme.textSecondary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: userPage.bumpFont(Theme.fontSmall)
-                            }
+                        Text {
+                            visible: favList.count === 0 && controller && !controller.isLoading && !(favList.model && favList.model.loading)
+                            text: "暂无收藏夹"
+                            color: Theme.textTertiary
+                            anchors.centerIn: parent
                         }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: userPage.openFavoriteDetail(model.id, model.title)
                     }
                 }
             }
 
-            Text {
-                visible: favList.count === 0 && controller && !controller.isLoading
-                text: "暂无收藏夹"
-                color: Theme.textTertiary
-                anchors.centerIn: parent
-            }
-
-            Components.LoadingIndicator {
-                anchors.centerIn: parent
-                running: controller ? controller.isLoading : false
-                onCancelRequested: {
-                    if (controller) controller.cancelAll();
-                }
+            Components.ListSkeleton {
+                anchors.fill: parent
+                anchors.margins: Theme.spacingSmall
+                variant: "folder"
+                count: 2
+                readonly property var folderModel: controller && controller.favorite ? controller.favorite.favoriteFolderModel() : null
+                visible: favListView.visible && (favListLoader.status !== Loader.Ready
+                         || (folderModel && folderModel.count === 0 && (folderModel.loading || (controller && controller.isLoading))))
             }
         }
 
@@ -1442,20 +840,15 @@ Rectangle {
             anchors.fill: parent
             visible: userPage.shouldShowManagedView(3)
             enabled: userPage.isManagedViewCurrent(3)
-            opacity: userPage.isManagedViewCurrent(3) ? 1 : 0
             z: userPage.isManagedViewCurrent(3) ? 1 : 0
-            transform: Translate {
-                x: userPage.managedViewOffset(3)
-                Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-            }
-            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
 
             // 用 Loader 延迟创建 ListView，避免 UserPage 被加载时就构建大量 delegate 导致卡顿
             Loader {
                 id: recentLoader
                 anchors.fill: parent
-                active: recentHistoryView.visible
+                active: recentHistoryView.visible || userPage.retiringSubView === 3
                 asynchronous: true
+                visible: recentHistoryView.visible && status === Loader.Ready
                 sourceComponent: Component {
                     Item {
                         anchors.fill: parent
@@ -1549,25 +942,10 @@ Rectangle {
                                     }
                                 }
                             }
-
-                            Row {
-                                visible: recentList.count === 0 && controller && recentList.model && recentList.model.loading
-                                anchors.left: parent.left
-                                anchors.leftMargin: Theme.spacingSmall
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: Theme.spacingMedium
-                                Repeater {
-                                    model: 3
-                                    Components.VideoCardCompact {
-                                        height: recentList.height
-                                        placeholder: true
-                                    }
-                                }
-                            }
                         }
 
                         Text {
-                            visible: recentList.count === 0
+                            visible: recentList.count === 0 && !(recentList.model && recentList.model.loading) && !(controller && controller.isLoading)
                             text: userPage.recentHistorySearchMode ? "未找到相关历史" : "暂无最近观看"
                             color: Theme.textTertiary
                             anchors.centerIn: parent
@@ -1599,25 +977,9 @@ Rectangle {
                                 width: parent.width - 32
                             }
 
-                            Canvas {
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 10
-                                height: 10
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = Theme.primary
-                                    ctx.lineWidth = 1.6
-                                    ctx.lineCap = "round"
-                                    ctx.beginPath()
-                                    ctx.moveTo(1, 1)
-                                    ctx.lineTo(9, 9)
-                                    ctx.moveTo(9, 1)
-                                    ctx.lineTo(1, 9)
-                                    ctx.stroke()
-                                }
+                            Components.Glyph {
+                                anchors.centerIn: parent
+                                width: 13; name: "x"; ink: Theme.textSecondary
                             }
 
                             MouseArea {
@@ -1626,73 +988,22 @@ Rectangle {
                             }
                         }
 
-                        Rectangle {
-                            visible: opacity > 0
-                            opacity: deleteConfirmVisible ? 1 : 0
-                            scale: deleteConfirmVisible ? 1 : 0.92
-                            anchors.centerIn: parent
-                            width: 210
-                            height: 96
-                            radius: Theme.radiusLarge
-                            color: Theme.bgSecondary
-                            border.color: Theme.withAlpha(Theme.error, 0.55)
+                        Components.ConfirmDialog {
+                            id: deleteHistoryDialog
+                            objectName: "deleteHistoryDialog"
                             z: 40
-                            Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuad } }
-                            Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutBack } }
-
-                            Column {
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 7
-
-                                Text {
-                                    width: parent.width
-                                    text: "删除这条历史？"
-                                    color: Theme.textPrimary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontMedium
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                }
-
-                                Text {
-                                    width: parent.width
-                                    text: pendingDeleteTitle
-                                    color: Theme.textSecondary
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSmall
-                                    elide: Text.ElideRight
-                                    horizontalAlignment: Text.AlignHCenter
-                                }
-
-                                Row {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: 10
-                                    Rectangle {
-                                        width: 70
-                                        height: 24
-                                        radius: 12
-                                        color: cancelDeleteArea.pressed ? Theme.bgTertiary : Theme.withAlpha(Theme.textSecondary, 0.12)
-                                        Text { anchors.centerIn: parent; text: "取消"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
-                                        MouseArea { id: cancelDeleteArea; anchors.fill: parent; onClicked: deleteConfirmVisible = false }
-                                    }
-                                    Rectangle {
-                                        width: 70
-                                        height: 24
-                                        radius: 12
-                                        color: confirmDeleteArea.pressed ? Theme.withAlpha(Theme.error, 0.35) : Theme.withAlpha(Theme.error, 0.2)
-                                        Text { anchors.centerIn: parent; text: "删除"; color: Theme.error; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.bold: true }
-                                        MouseArea {
-                                            id: confirmDeleteArea
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                deleteConfirmVisible = false
-                                                if (controller && controller.history) {
-                                                    controller.history.deleteRecentHistoryItem(pendingDeleteIndex, pendingDeleteBusiness, Number(pendingDeleteKid))
-                                                }
-                                            }
-                                        }
-                                    }
+                            open: deleteConfirmVisible
+                            danger: true
+                            icon: "trash-2"
+                            title: "删除这条历史？"
+                            detail: pendingDeleteTitle
+                            confirmText: "删除"
+                            cancelText: "取消"
+                            onClosed: deleteConfirmVisible = false
+                            onConfirmed: {
+                                deleteConfirmVisible = false
+                                if (controller && controller.history) {
+                                    controller.history.deleteRecentHistoryItem(pendingDeleteIndex, pendingDeleteBusiness, Number(pendingDeleteKid))
                                 }
                             }
                         }
@@ -1703,31 +1014,56 @@ Rectangle {
                     }
                 }
             }
+
+            Row {
+                readonly property var histModel: controller && controller.history ? controller.history.recentHistoryModel() : null
+                visible: recentHistoryView.visible && (recentLoader.status !== Loader.Ready
+                         || (histModel && histModel.count === 0 && (histModel.loading || (controller && controller.isLoading))))
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.spacingSmall + Theme.spacingSmall
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.spacingMedium
+                Repeater {
+                    model: 3
+                    Components.VideoCardCompact {
+                        height: Math.max(80, recentHistoryView.height - Theme.spacingSmall * 2)
+                        placeholder: true
+                    }
+                }
+            }
         }
 
         // ── 设置页 ──
-        Loader {
-            id: settingsLoader
+        Item {
+            id: settingsViewContainer
             anchors.fill: parent
-            active: userPage.settingsCreated
-            asynchronous: true
-            visible: userPage.shouldShowManagedView(4) && status === Loader.Ready
+            visible: userPage.shouldShowManagedView(4)
             enabled: userPage.isManagedViewCurrent(4)
-            opacity: userPage.isManagedViewCurrent(4) ? 1 : 0
             z: userPage.isManagedViewCurrent(4) ? 1 : 0
-            transform: Translate {
-                x: userPage.managedViewOffset(4)
-                Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-            }
-            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
-            sourceComponent: Component {
-                SettingsPage {
-                    controller: userPage.controller
-                    viewMode: userPage.favView
-                    onRequestSubtitleSettings: userPage.favView = 5
-                    onRequestPreferenceSettings: userPage.favView = 6
-                    onRequestCdnSettings: userPage.favView = 8
+
+            Loader {
+                id: settingsLoader
+                anchors.fill: parent
+                active: userPage.settingsCreated
+                asynchronous: true
+                visible: settingsViewContainer.visible && status === Loader.Ready
+                sourceComponent: Component {
+                    SettingsPage {
+                        controller: userPage.controller
+                        viewMode: userPage.favView
+                        onRequestSubtitleSettings: userPage.favView = 5
+                        onRequestPreferenceSettings: userPage.favView = 6
+                        onRequestCdnSettings: userPage.favView = 8
+                    }
                 }
+            }
+
+            Components.ListSkeleton {
+                anchors.fill: parent
+                anchors.margins: 6
+                variant: userPage.favView === 4 ? "settingsGrid" : "settingsList"
+                count: userPage.favView === 4 ? 4 : 3
+                visible: settingsViewContainer.visible && settingsLoader.status !== Loader.Ready
             }
         }
 
@@ -1737,19 +1073,14 @@ Rectangle {
             anchors.fill: parent
             visible: userPage.shouldShowManagedView(2)
             enabled: userPage.isManagedViewCurrent(2)
-            opacity: userPage.isManagedViewCurrent(2) ? 1 : 0
             z: userPage.isManagedViewCurrent(2) ? 1 : 0
-            transform: Translate {
-                x: userPage.managedViewOffset(2)
-                Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-            }
-            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
 
             Loader {
                 id: favDetailLoader
                 anchors.fill: parent
-                active: favDetailView.visible
+                active: favDetailView.visible || userPage.retiringSubView === 2
                 asynchronous: true
+                visible: favDetailView.visible && status === Loader.Ready
                 sourceComponent: Component {
                     Item {
                         anchors.fill: parent
@@ -1778,37 +1109,31 @@ Rectangle {
                                 partCount: model.partCount || 1
                                 onClicked: userPage.videoSelected(bvid)
                             }
-
-                            Row {
-                                visible: favItems.count === 0 && controller && favItems.model && favItems.model.loading
-                                anchors.left: parent.left
-                                anchors.leftMargin: Theme.spacingSmall
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: Theme.spacingMedium
-                                Repeater {
-                                    model: 3
-                                    Components.VideoCardCompact {
-                                        height: favItems.height
-                                        placeholder: true
-                                    }
-                                }
-                            }
                         }
 
                         Text {
-                            visible: favItems.count === 0 && controller && !controller.isLoading
+                            visible: favItems.count === 0 && controller && !controller.isLoading && !(favItems.model && favItems.model.loading)
                             text: "收藏夹为空"
                             color: Theme.textTertiary
                             anchors.centerIn: parent
                         }
+                    }
+                }
+            }
 
-                        Components.LoadingIndicator {
-                            anchors.centerIn: parent
-                            running: controller ? controller.isLoading : false
-                            onCancelRequested: {
-                                if (controller) controller.cancelAll();
-                            }
-                        }
+            Row {
+                readonly property var itemModel: controller && controller.favorite ? controller.favorite.favoriteItemModel() : null
+                visible: favDetailView.visible && (favDetailLoader.status !== Loader.Ready
+                         || (itemModel && itemModel.count === 0 && (itemModel.loading || (controller && controller.isLoading))))
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.spacingSmall + Theme.spacingSmall
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.spacingMedium
+                Repeater {
+                    model: 3
+                    Components.VideoCardCompact {
+                        height: Math.max(80, favDetailView.height - Theme.spacingSmall * 2)
+                        placeholder: true
                     }
                 }
             }

@@ -41,9 +41,12 @@ Rectangle {
     property string seasonCover: ""
     property int seasonTotal: 0
     property string seasonCurrentBvid: ""
+    property real seasonSavedContentX: 0
     property bool _animating: false
     property real rankingPageX: 0
     property bool restoreRankingPageOnShow: false
+    property real weeklyPageX: 0
+    property bool restoreWeeklyPageOnShow: false
     property real dynamicPageY: 0
     property bool restoreDynamicPageOnShow: false
 
@@ -99,7 +102,8 @@ Rectangle {
                 title: seasonTitle,
                 cover: seasonCover,
                 total: seasonTotal,
-                currentBvid: seasonCurrentBvid
+                currentBvid: seasonCurrentBvid,
+                contentX: seasonPageLoader.item ? seasonPageLoader.item.contentXValue() : seasonSavedContentX
             }
         }
         return {}
@@ -123,19 +127,24 @@ Rectangle {
             }
         }
         if (page === "up") {
-            upUserMid = props.mid || 0
-            upFromViewAid = props.fromViewAid || 0
+            var nextMid = props.mid || 0
+            var nextFromAid = props.fromViewAid || 0
+            if (Number(upUserMid || 0) !== Number(nextMid)) upUserMid = nextMid
+            if (Number(upFromViewAid || 0) !== Number(nextFromAid)) upFromViewAid = nextFromAid
         }
         if (page === "dynamicDetail") {
             dynamicDetailData = (props && props.item) ? props.item : ({})
         }
         if (page === "season") {
-            seasonMid = props.mid || 0
-            seasonId = props.seasonId || 0
-            seasonTitle = props.title || ""
-            seasonCover = props.cover || ""
-            seasonTotal = props.total || 0
-            seasonCurrentBvid = props.currentBvid || ""
+            seasonSavedContentX = props.contentX || 0
+            var nextSeasonMid = props.mid || 0
+            var nextSeasonId = props.seasonId || 0
+            if (Number(seasonMid || 0) !== Number(nextSeasonMid)) seasonMid = nextSeasonMid
+            if (Number(seasonId || 0) !== Number(nextSeasonId)) seasonId = nextSeasonId
+            if (seasonTitle !== (props.title || "")) seasonTitle = props.title || ""
+            if (seasonCover !== (props.cover || "")) seasonCover = props.cover || ""
+            if (seasonTotal !== (props.total || 0)) seasonTotal = props.total || 0
+            if (seasonCurrentBvid !== (props.currentBvid || "")) seasonCurrentBvid = props.currentBvid || ""
         }
     }
 
@@ -191,25 +200,62 @@ Rectangle {
 
     function navigateTo(page, props) {
         if (_animating) return;
+        retiringPagesFlushTimer.stop()
+        if (retiringPages && Object.keys(retiringPages).length > 0) retiringPages = ({});
         var newStack = pageStack.slice(0); // Create a copy
         newStack.push({
             page: currentPage,
             props: capturePageProps(currentPage)
         });
-        console.log("[navigateTo] from=", currentPage, "to=", page, "stack=", JSON.stringify(newStack));
+        console.log("[navigateTo] from=", currentPage, "to=", page, "depth=", newStack.length);
         pageStack = newStack; // Assign the new array
         lastPage = currentPage;
         applyPageProps(page, props || {})
         beginPageSwitch(page, false, function() {
             currentPage = page;
-            pruneReportedDetailSessions()
-            syncDetailCacheWithPageStack()
+            Qt.callLater(function() {
+                root.pruneReportedDetailSessions()
+                root.syncDetailCacheWithPageStack()
+            })
         })
     }
 
     // ── 预加载后再切页：目标 Loader Ready 之前保持旧页可见，避免异步创建期间黑屏 ──
     property string pendingPage: ""
     property var _pendingSwitch: null
+    // 返回/回首页时暂留即将出栈的页面，待切页动画结束后错峰销毁
+    property var retiringPages: ({})
+    property bool _backScheduled: false
+
+    Timer {
+        id: retiringPagesFlushTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (!root._animating && root.retiringPages && Object.keys(root.retiringPages).length > 0) {
+                root.retiringPages = ({})
+            }
+        }
+    }
+
+    function isRetiring(page) {
+        return !!(retiringPages && retiringPages[page])
+    }
+
+    function scheduleFlushRetiringPages() {
+        if (root.retiringPages && Object.keys(root.retiringPages).length > 0) {
+            retiringPagesFlushTimer.restart()
+        }
+    }
+
+    function requestGoBack() {
+        if (_animating || _backScheduled) return
+        _backScheduled = true
+        Qt.callLater(function() {
+            root._backScheduled = false
+            root.goBack()
+        })
+    }
 
     function loaderFor(page) {
         var kids = pageContainer.children
@@ -265,47 +311,76 @@ Rectangle {
 
     function goHome() {
         if (_animating || currentPage === "home") return
-        captureCurrentDetailSnapshot()
+        retiringPagesFlushTimer.stop()
+        var retiring = ({})
+        if (currentPage && currentPage !== "home") {
+            retiring[currentPage] = true
+        }
+        for (var i = 0; i < pageStack.length; ++i) {
+            var entry = pageStack[i]
+            var p = (entry && entry.page) ? entry.page : entry
+            if (p && p !== "home") retiring[p] = true
+        }
+        retiringPages = retiring
         _animating = true
         lastPage = currentPage
         restoreHomePopularOnShow = homeTabIndex === 0
         currentPage = "home"
         pageStack = []
-        pruneReportedDetailSessions()
-        syncDetailCacheWithPageStack()
         searchSavedResultX = 0
-        if (controller && controller.search) {
-            var model = controller.search.searchModel()
-            if (model && model.clear) model.clear()
-        }
+        Qt.callLater(function() {
+            root.pruneReportedDetailSessions()
+            root.syncDetailCacheWithPageStack()
+            if (controller && controller.search) {
+                var model = controller.search.searchModel()
+                if (model && model.clear) model.clear()
+            }
+        })
         pageTransitionBack.restart()
     }
 
     function goBack() {
         if (_animating) return;
-        captureCurrentDetailSnapshot()
+        retiringPagesFlushTimer.stop()
 
         console.log("[goBack] currentPage=", currentPage,
-                    "stack=", JSON.stringify(pageStack),
-                    "lastPage=", lastPage,
-                    "animating=", _animating);
+                    "depth=", pageStack.length,
+                    "lastPage=", lastPage);
 
         if (pageStack.length > 0) {
             var newStack = pageStack.slice(0); // Create a copy
             var prevEntry = newStack.pop();
             var prev = (prevEntry && prevEntry.page) ? prevEntry.page : prevEntry;
             var fromPage = currentPage;
-            console.log("[goBack] pop prev=", prev, "newStack=", JSON.stringify(newStack));
+            console.log("[goBack] pop prev=", prev, "newDepth=", newStack.length);
+
+            // 仅当返回后仍保留其它 detail 实例时才捕获当前快照，避免出栈销毁前白拷贝
+            var keepDetail = (prev === "detail")
+            if (!keepDetail) {
+                for (var i = 0; i < newStack.length; ++i) {
+                    if (newStack[i] && newStack[i].page === "detail") {
+                        keepDetail = true
+                        break
+                    }
+                }
+            }
+            if (fromPage === "detail" && keepDetail) {
+                captureCurrentDetailSnapshot()
+            }
+
             if (prevEntry && prevEntry.props) {
                 applyPageProps(prev, prevEntry.props)
             }
+            var retiring = ({})
+            if (fromPage && fromPage !== prev && fromPage !== "home") {
+                retiring[fromPage] = true
+            }
+            retiringPages = retiring
             _animating = true;
             // 先切回目标页，再更新栈，避免依赖 stackContains(prev) 的 Loader
             // 在 currentPage 仍是旧页时被短暂销毁，导致子页面状态丢失。
             currentPage = prev;
             pageStack = newStack; // Assign the new array
-            pruneReportedDetailSessions()
-            syncDetailCacheWithPageStack()
 
             // 从详情页返回时恢复对应页面滚动位置
             if (fromPage === "detail" || fromPage === "dynamicDetail") {
@@ -315,21 +390,35 @@ Rectangle {
                     }
                 } else if (prev === "ranking") {
                     restoreRankingPageOnShow = true;
+                } else if (prev === "weekly") {
+                    restoreWeeklyPageOnShow = true;
                 } else if (prev === "dynamic") {
                     restoreDynamicPageOnShow = true;
                 }
             }
 
+            Qt.callLater(function() {
+                root.pruneReportedDetailSessions()
+                root.syncDetailCacheWithPageStack()
+            })
+
             pageTransitionBack.restart();
         } else {
             console.log("[goBack] stack empty, currentPage=", currentPage);
             if (currentPage !== "home") {
-                _animating = true;
                 var fromPage2 = currentPage;
+                var retiring2 = ({})
+                if (fromPage2 && fromPage2 !== "home") {
+                    retiring2[fromPage2] = true
+                }
+                retiringPages = retiring2
+                _animating = true;
                 currentPage = "home";
                 lastPage = fromPage2;
-                pruneReportedDetailSessions()
-                syncDetailCacheWithPageStack()
+                Qt.callLater(function() {
+                    root.pruneReportedDetailSessions()
+                    root.syncDetailCacheWithPageStack()
+                })
                 pageTransitionBack.restart();
                 return;
             }
@@ -345,53 +434,42 @@ Rectangle {
     Item {
         id: pageContainer
         anchors.fill: parent
-        opacity: 1
         transform: Translate { id: pageTranslate; x: 0 }
 
         SequentialAnimation {
             id: pageTransition
             ScriptAction {
                 script: {
-                    pageContainer.opacity = 1
                     pageTranslate.x = 12
                 }
             }
-            ParallelAnimation {
-                NumberAnimation {
-                    target: pageContainer; property: "opacity"
-                    from: 0.96; to: 1; duration: Theme.animNormal
-                    easing.type: Easing.OutQuad
-                }
-                NumberAnimation {
-                    target: pageTranslate; property: "x"
-                    from: 12; to: 0; duration: Theme.animNormal
-                    easing.type: Easing.OutCubic
-                }
+            NumberAnimation {
+                target: pageTranslate; property: "x"
+                from: 12; to: 0; duration: Theme.animNormal
+                easing.type: Easing.OutCubic
             }
-            onFinished: root._animating = false
+            onFinished: {
+                root._animating = false
+                root.scheduleFlushRetiringPages()
+            }
         }
 
         SequentialAnimation {
             id: pageTransitionBack
             ScriptAction {
                 script: {
-                    pageContainer.opacity = 1
                     pageTranslate.x = -12
                 }
             }
-            ParallelAnimation {
-                NumberAnimation {
-                    target: pageContainer; property: "opacity"
-                    from: 0.96; to: 1; duration: Theme.animNormal
-                    easing.type: Easing.OutQuad
-                }
-                NumberAnimation {
-                    target: pageTranslate; property: "x"
-                    from: -12; to: 0; duration: Theme.animNormal
-                    easing.type: Easing.OutCubic
-                }
+            NumberAnimation {
+                target: pageTranslate; property: "x"
+                from: -12; to: 0; duration: Theme.animNormal
+                easing.type: Easing.OutCubic
             }
-            onFinished: root._animating = false
+            onFinished: {
+                root._animating = false
+                root.scheduleFlushRetiringPages()
+            }
         }
 
         // ── 页面加载器 ──
@@ -399,7 +477,7 @@ Rectangle {
             id: homeLoader
             asynchronous: true
             active: true
-            visible: currentPage === "home"
+            visible: currentPage === "home" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -418,10 +496,11 @@ Rectangle {
                             root.navigateTo("detail", { bvid: bvid })
                         });
                     }
-                    onSearchRequested: root.navigateTo("search")
-                    onLoginRequested: root.navigateTo("user")
-                    onRankingRequested: root.navigateTo("ranking")
-                    onDynamicRequested: root.navigateTo("dynamic")
+                    onSearchRequested: Qt.callLater(function() { root.navigateTo("search") })
+                    onLoginRequested: Qt.callLater(function() { root.navigateTo("user") })
+                    onRankingRequested: Qt.callLater(function() { root.navigateTo("ranking") })
+                    onWeeklyRequested: Qt.callLater(function() { root.navigateTo("weekly") })
+                    onDynamicRequested: Qt.callLater(function() { root.navigateTo("dynamic") })
                     onBackButtonClicked: root.backButtonClicked()
                 }
             }
@@ -434,8 +513,8 @@ Rectangle {
             // 这样只有在真正退出搜索页（search 出栈）时才会销毁 SearchPage
             property string pageName: "search"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "search" || root.pendingPage === "search" || root.stackContains("search")
-            visible: currentPage === "search"
+            active: currentPage === "search" || root.pendingPage === "search" || root.stackContains("search") || root.isRetiring("search")
+            visible: currentPage === "search" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -444,13 +523,15 @@ Rectangle {
                     controller: root.rootController
                     rootRef: root
                     onBackClicked: {
-                        // 退出搜索页：清空结果，并清掉缓存的滚动位置
+                        // 退出搜索页：先发起返回，延后清空结果避免阻塞返回首帧
                         root.searchSavedResultX = 0
-                        if (root.rootController && root.rootController.search) {
-                            var model = root.rootController.search.searchModel()
-                            if (model && model.clear) model.clear()
-                        }
-                        root.goBack();
+                        root.requestGoBack();
+                        Qt.callLater(function() {
+                            if (root.rootController && root.rootController.search) {
+                                var model = root.rootController.search.searchModel()
+                                if (model && model.clear) model.clear()
+                            }
+                        })
                     }
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
@@ -469,8 +550,8 @@ Rectangle {
             // 这样只有在从详情页返回(goBack 导致 detail 出栈)时才会销毁
             property string pageName: "detail"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "detail" || root.pendingPage === "detail" || root.stackContains("detail")
-            visible: currentPage === "detail"
+            active: currentPage === "detail" || root.pendingPage === "detail" || root.stackContains("detail") || root.isRetiring("detail")
+            visible: currentPage === "detail" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -480,7 +561,7 @@ Rectangle {
                     bvid: root.detailBvid
                     detailSessionId: root.detailSessionId
                     rootRef: root
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                     onPlayRequested: {
                         root.playQualitySelected = quality;
                         root.navigateTo("player")
@@ -503,8 +584,8 @@ Rectangle {
         Loader {
             property string pageName: "player"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "player" || root.pendingPage === "player"
-            visible: currentPage === "player"
+            active: currentPage === "player" || root.pendingPage === "player" || root.isRetiring("player")
+            visible: currentPage === "player" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -512,7 +593,7 @@ Rectangle {
                     controller: root.rootController
                     playQuality: root.playQualitySelected
                     localMedia: root.localPlaybackMedia
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                 }
             }
         }
@@ -521,20 +602,24 @@ Rectangle {
             asynchronous: true
             property string pageName: "comments"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "comments" || root.pendingPage === "comments" || root.stackContains("comments")
-            visible: currentPage === "comments"
+            active: currentPage === "comments" || root.pendingPage === "comments" || root.stackContains("comments") || root.isRetiring("comments")
+            visible: currentPage === "comments" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
                 Pages.CommentsPage {
                     onHomeRequested: root.goHome()
                     controller: root.rootController
+                    rootRef: root
                     contextBvid: root.commentsBvid
                     contextOid: root.commentsOid
                     contextType: root.commentsType
                     contextKey: root.commentsKey
                     contextTitle: root.commentsTitle
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
+                    onUpRequested: {
+                        if (mid > 0) root.navigateTo("up", { mid: mid, fromViewAid: 0 })
+                    }
                 }
             }
         }
@@ -545,8 +630,8 @@ Rectangle {
             // 在排行榜页或从排行榜进入详情页时保持实例
             property string pageName: "ranking"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "ranking" || root.pendingPage === "ranking" || root.stackContains("ranking")
-            visible: currentPage === "ranking"
+            active: currentPage === "ranking" || root.pendingPage === "ranking" || root.stackContains("ranking") || root.isRetiring("ranking")
+            visible: currentPage === "ranking" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -554,7 +639,7 @@ Rectangle {
                     onHomeRequested: root.goHome()
                     controller: root.rootController
                     rootRef: root
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
                         if (rankingLoader.item) {
@@ -570,11 +655,39 @@ Rectangle {
 
         Loader {
             asynchronous: true
+            id: weeklyLoader
+            property string pageName: "weekly"
+            onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
+            active: currentPage === "weekly" || root.pendingPage === "weekly" || root.stackContains("weekly") || root.isRetiring("weekly")
+            visible: currentPage === "weekly" && status === Loader.Ready
+            enabled: visible
+            anchors.fill: parent
+            sourceComponent: Component {
+                Pages.WeeklyPage {
+                    onHomeRequested: root.goHome()
+                    controller: root.rootController
+                    rootRef: root
+                    onBackClicked: root.requestGoBack()
+                    onVideoSelected: {
+                        if (!bvid || bvid.length < 2) return;
+                        if (weeklyLoader.item) {
+                            root.weeklyPageX = weeklyLoader.item.contentXValue();
+                        }
+                        Qt.callLater(function() {
+                            root.navigateTo("detail", { bvid: bvid })
+                        });
+                    }
+                }
+            }
+        }
+
+        Loader {
+            asynchronous: true
             id: dynamicLoader
             property string pageName: "dynamic"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "dynamic" || root.pendingPage === "dynamic" || root.stackContains("dynamic")
-            visible: currentPage === "dynamic"
+            active: currentPage === "dynamic" || root.pendingPage === "dynamic" || root.stackContains("dynamic") || root.isRetiring("dynamic")
+            visible: currentPage === "dynamic" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -582,7 +695,7 @@ Rectangle {
                     onHomeRequested: root.goHome()
                     controller: root.rootController
                     rootRef: root
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
                         if (dynamicLoader.item) {
@@ -609,8 +722,8 @@ Rectangle {
             id: dynamicDetailLoader
             property string pageName: "dynamicDetail"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "dynamicDetail" || root.pendingPage === "dynamicDetail" || root.stackContains("dynamicDetail")
-            visible: currentPage === "dynamicDetail"
+            active: currentPage === "dynamicDetail" || root.pendingPage === "dynamicDetail" || root.stackContains("dynamicDetail") || root.isRetiring("dynamicDetail")
+            visible: currentPage === "dynamicDetail" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -618,7 +731,7 @@ Rectangle {
                     onHomeRequested: root.goHome()
                     controller: root.rootController
                     dynamicData: root.dynamicDetailData
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return
                         root.navigateTo("detail", { bvid: bvid })
@@ -642,8 +755,8 @@ Rectangle {
             asynchronous: true
             property string pageName: "downloads"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "downloads" || root.pendingPage === "downloads" || root.stackContains("downloads")
-            visible: currentPage === "downloads"
+            active: currentPage === "downloads" || root.pendingPage === "downloads" || root.stackContains("downloads") || root.isRetiring("downloads")
+            visible: currentPage === "downloads" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -653,10 +766,17 @@ Rectangle {
                         id: downloadsTitleBar
                         anchors.top: parent.top
                         title: "我的缓存"
-                        onBackClicked: root.goBack()
+                        onBackClicked: {
+                            if (downloadsPageView.deleteWithFilesConfirmVisible) {
+                                downloadsPageView.deleteWithFilesConfirmVisible = false
+                                return
+                            }
+                            root.requestGoBack()
+                        }
                         onHomeClicked: root.goHome()
                     }
                     Pages.DownloadsPage {
+                        id: downloadsPageView
                         anchors.top: downloadsTitleBar.bottom
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left; anchors.right: parent.right
@@ -672,8 +792,8 @@ Rectangle {
             // 仅在用户页或从用户页进入详情时保持实例
             property string pageName: "user"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "user" || root.pendingPage === "user" || root.stackContains("user")
-            visible: currentPage === "user"
+            active: currentPage === "user" || root.pendingPage === "user" || root.stackContains("user") || root.isRetiring("user")
+            visible: currentPage === "user" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -681,7 +801,8 @@ Rectangle {
                     onHomeRequested: root.goHome()
                     onLocalPlaybackRequested: root.playDownloadedMedia(mediaTask)
                     controller: root.rootController
-                    onBackClicked: root.goBack()
+                    rootRef: root
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
                         Qt.callLater(function() {
@@ -697,8 +818,8 @@ Rectangle {
             asynchronous: true
             property string pageName: "watchLater"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "watchLater" || root.pendingPage === "watchLater" || root.stackContains("watchLater")
-            visible: currentPage === "watchLater"
+            active: currentPage === "watchLater" || root.pendingPage === "watchLater" || root.stackContains("watchLater") || root.isRetiring("watchLater")
+            visible: currentPage === "watchLater" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -706,7 +827,7 @@ Rectangle {
                     onHomeRequested: root.goHome()
                     controller: root.rootController
                     rootRef: root
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
                         Qt.callLater(function() {
@@ -721,8 +842,8 @@ Rectangle {
             asynchronous: true
             property string pageName: "up"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "up" || root.pendingPage === "up" || root.stackContains("up")
-            visible: currentPage === "up"
+            active: currentPage === "up" || root.pendingPage === "up" || root.stackContains("up") || root.isRetiring("up")
+            visible: currentPage === "up" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
@@ -732,7 +853,7 @@ Rectangle {
                     rootRef: root
                     upMid: root.upUserMid
                     upFromViewAid: root.upFromViewAid
-                    onBackClicked: root.goBack()
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
                         Qt.callLater(function() {
@@ -753,21 +874,23 @@ Rectangle {
             id: seasonPageLoader
             property string pageName: "season"
             onStatusChanged: if (status === Loader.Ready && root.pendingPage === pageName) root.finishPageSwitch()
-            active: currentPage === "season" || root.pendingPage === "season" || root.stackContains("season")
-            visible: currentPage === "season"
+            active: currentPage === "season" || root.pendingPage === "season" || root.stackContains("season") || root.isRetiring("season")
+            visible: currentPage === "season" && status === Loader.Ready
             enabled: visible
             anchors.fill: parent
             sourceComponent: Component {
                 Pages.VideoSeasonPage {
                     onHomeRequested: root.goHome()
                     controller: root.rootController
+                    rootRef: root
                     seasonMid: root.seasonMid
                     seasonId: root.seasonId
                     seasonTitle: root.seasonTitle
                     seasonCover: root.seasonCover
                     seasonTotal: root.seasonTotal
                     currentBvid: root.seasonCurrentBvid
-                    onBackClicked: root.goBack()
+                    initialContentX: root.seasonSavedContentX
+                    onBackClicked: root.requestGoBack()
                     onVideoSelected: {
                         if (!bvid || bvid.length < 2) return;
                         Qt.callLater(function() {
@@ -792,6 +915,7 @@ Rectangle {
             }
             controller.clearError();
             if (currentPage === "home") controller.feed.fetchPopular();
+            else if (currentPage === "weekly") controller.feed.fetchWeeklySeriesList(true);
             else if (currentPage === "dynamic") controller.feed.fetchDynamic("all");
             else if (currentPage === "detail") controller.video.fetchVideoDetail(root.detailBvid);
             else if (currentPage === "season") controller.season.fetchSeasonVideos(
@@ -823,7 +947,7 @@ Rectangle {
         function onToastMessage(message) { globalToast.show(message); }
         function onQrcodeLoginSuccess() {
             console.log("[UserPage] QR login success, waiting for user info...");
-            globalToast.show("登录成功！🎉", 3000);
+            globalToast.show("登录成功", 3000);
             // 延迟返回，等待 checkLoginStatus() 回调更新用户信息
             loginSuccessTimer.start();
         }

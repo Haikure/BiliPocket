@@ -58,6 +58,9 @@ ParsedComments parseCommentsPayload(const QJsonObject &data, int page) {
   QJsonObject pageObj = data.value("page").toObject();
   result.total = pageObj.value("count").toInt();
   QJsonObject cursorObj = data.value("cursor").toObject();
+  if (result.total <= 0) {
+    result.total = cursorObj.value("all_count").toInt();
+  }
   QJsonObject paginationReply = cursorObj.value("pagination_reply").toObject();
   result.nextOffset = paginationReply.value("next_offset").toString();
   if (result.nextOffset.isEmpty()) {
@@ -117,10 +120,18 @@ ParsedComments parseCommentsPayload(const QJsonObject &data, int page) {
     }
   }
 
-  const int num = pageObj.value("num").toInt(page);
-  const int size = pageObj.value("size").toInt(20);
-  result.hasMore = !result.nextOffset.isEmpty() ||
-      ((result.total > 0) ? (num * size < result.total) : (result.items.size() >= size));
+  const bool hasCursor = !cursorObj.isEmpty();
+  const bool cursorIsEnd = cursorObj.value("is_end").toBool(false);
+  if (cursorIsEnd) {
+    result.hasMore = false;
+  } else if (hasCursor) {
+    result.hasMore = !result.nextOffset.isEmpty();
+  } else {
+    const int num = pageObj.value("num").toInt(page);
+    const int size = pageObj.value("size").toInt(20);
+    result.hasMore = !result.nextOffset.isEmpty() ||
+        ((result.total > 0) ? (num * size < result.total) : (result.items.size() >= size));
+  }
   return result;
 }
 
@@ -241,6 +252,12 @@ void BiliCommentModule::toggleCommentLike(const QString &oid, int type, qint64 r
       });
 }
 
+void BiliCommentModule::setCommentHasMore(bool hasMore) {
+  if (m_commentHasMore == hasMore) return;
+  m_commentHasMore = hasMore;
+  emit hasMoreChanged();
+}
+
 void BiliCommentModule::resetReplyState() {
   if (!m_commentReplyHasMore) return;
   m_commentReplyHasMore = false;
@@ -256,8 +273,8 @@ void BiliCommentModule::resetForVideoChange() {
   m_commentOid.clear();
   m_commentType = 1;
   m_commentNextOffset.clear();
+  setCommentHasMore(true);
   m_commentFirstPageLoaded = false;
-  m_commentHasMore = true;
   m_commentReplyPage = 1;
   m_commentReplyHasMore = false;
   m_currentCommentRootRpid = 0;
@@ -337,7 +354,7 @@ void BiliCommentModule::fetchCommentsForContext(const QString &oid, int type,
     m_commentFirstPageLoaded = false;
     if (wasReady) emit commentsReadyChanged();
     m_commentNextOffset.clear();
-    m_commentHasMore = true;
+    setCommentHasMore(true);
     m_controller->commentListModel()->clear();
     if (m_controller->commentReplyListModel()) {
       m_controller->commentReplyListModel()->clear();
@@ -356,7 +373,7 @@ void BiliCommentModule::fetchCommentsForContext(const QString &oid, int type,
   params["oid"] = requestOidString;
   params["type"] = QString::number(type);
   params["sort"] = "2";
-  params["mode"] = "4";
+  params["mode"] = "3";
   params["pn"] = QString::number(page);
   params["ps"] = "20";
   if (page > 1 && !m_commentNextOffset.isEmpty()) {
@@ -383,7 +400,7 @@ void BiliCommentModule::fetchCommentsForContext(const QString &oid, int type,
           emit commentsReadyChanged();
         }
         m_commentNextOffset = result.nextOffset;
-        m_commentHasMore = result.hasMore;
+        setCommentHasMore(result.hasMore);
         self->commentListModel()->setTotalCount(result.total);
         self->commentListModel()->appendItems(result.items);
         self->commentListModel()->setLoading(false);
@@ -401,8 +418,13 @@ void BiliCommentModule::fetchCommentsForContext(const QString &oid, int type,
           m_commentPage--;
         }
         self->commentListModel()->setLoading(false);
+        if (requestPage > 1 && (code == -101 || code == -401)) {
+          setCommentHasMore(false);
+          return;
+        }
         if (code == -404 || msg == "啥都木有") {
           m_commentFirstPageLoaded = true;
+          setCommentHasMore(false);
           emit commentsReadyChanged();
           self->commentListModel()->setErrorMessage("暂无评论");
         } else {

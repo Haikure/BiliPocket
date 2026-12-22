@@ -110,7 +110,14 @@ Rectangle {
         title: value("isArticle", false) ? "文章详情" : "动态详情"
         showBack: true
         anchors.top: parent.top
-        onBackClicked: detailPage.backClicked()
+        onBackClicked: {
+            if (detailPage.imageFullscreenVisible) {
+                detailPage.imageFullscreenVisible = false
+                detailPage.fullscreenImageUrl = ""
+                return
+            }
+            detailPage.backClicked()
+        }
         onHomeClicked: detailPage.homeRequested()
     }
 
@@ -291,176 +298,109 @@ Rectangle {
                 }
             }
 
-            Rectangle {
+            Row {
                 id: actionDock
                 width: parent.width
                 height: 30
-                radius: Theme.radiusMedium
-                color: Theme.withAlpha(Theme.bgSecondary, 0.92)
-                border.width: 1
-                border.color: Theme.withAlpha(Theme.borderLight, 0.72)
-
-                Row {
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    spacing: 4
-
-                    Item {
-                        id: likeAction
-                        width: (parent.width - parent.spacing) / 2
-                        height: parent.height
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Theme.radiusSmall
-                            color: Theme.withAlpha(Theme.accent, 0.12)
-                            border.width: 1
-                            border.color: Theme.withAlpha(Theme.accent, 0.24)
-                        }
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Canvas {
-                                width: 14
-                                height: 14
-                                anchors.verticalCenter: parent.verticalCenter
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = Theme.accent
-                                    ctx.fillStyle = Theme.withAlpha(Theme.accent, 0.18)
-                                    ctx.lineWidth = 1.35
-                                    ctx.lineCap = "round"
-                                    ctx.lineJoin = "round"
-                                    ctx.beginPath()
-                                    ctx.moveTo(7, 12)
-                                    ctx.bezierCurveTo(2.5, 8.8, 1.5, 6.7, 2.1, 4.5)
-                                    ctx.bezierCurveTo(2.6, 2.6, 5.1, 2.1, 7, 4.2)
-                                    ctx.bezierCurveTo(8.9, 2.1, 11.4, 2.6, 11.9, 4.5)
-                                    ctx.bezierCurveTo(12.5, 6.7, 11.5, 8.8, 7, 12)
-                                    ctx.closePath()
-                                    ctx.fill()
-                                    ctx.stroke()
-                                }
-                                Component.onCompleted: requestPaint()
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "点赞 " + value("likeCountText", "0")
-                                color: Theme.accent
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSmall
-                                font.bold: true
-                                elide: Text.ElideRight
-                                width: 88
-                            }
+                spacing: 6
+                Item {
+                    width: (parent.width - 6) / 2; height: 30
+                    Row {
+                        anchors.centerIn: parent; spacing: 5
+                        Components.Glyph { width: 15; name: "thumbs-up"; ink: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            text: "点赞 " + value("likeCountText", "0")
+                            font.family: Theme.fontFamily; font.pixelSize: 10
+                            color: Theme.textSecondary
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
-
-                    Item {
-                        id: commentAction
-                        width: (parent.width - parent.spacing) / 2
-                        height: parent.height
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Theme.radiusSmall
-                            color: commentActionArea.pressed
-                                   ? Theme.withAlpha(Theme.primary, 0.24)
-                                   : Theme.withAlpha(Theme.primary, 0.13)
-                            border.width: 1
-                            border.color: Theme.withAlpha(Theme.primary, 0.30)
-
-                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                        }
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Canvas {
-                                width: 15
-                                height: 15
-                                anchors.verticalCenter: parent.verticalCenter
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = Theme.primary
-                                    ctx.lineWidth = 1.35
-                                    ctx.lineCap = "round"
-                                    ctx.lineJoin = "round"
-                                    ctx.beginPath()
-                                    ctx.moveTo(3.5, 4)
-                                    ctx.quadraticCurveTo(3.5, 2.5, 5, 2.5)
-                                    ctx.lineTo(10.5, 2.5)
-                                    ctx.quadraticCurveTo(12, 2.5, 12, 4)
-                                    ctx.lineTo(12, 8.4)
-                                    ctx.quadraticCurveTo(12, 9.9, 10.5, 9.9)
-                                    ctx.lineTo(7.4, 9.9)
-                                    ctx.lineTo(4.8, 12.5)
-                                    ctx.lineTo(5.4, 9.9)
-                                    ctx.lineTo(5, 9.9)
-                                    ctx.quadraticCurveTo(3.5, 9.9, 3.5, 8.4)
-                                    ctx.closePath()
-                                    ctx.stroke()
-                                    ctx.beginPath()
-                                    ctx.moveTo(6, 5.6)
-                                    ctx.lineTo(9.7, 5.6)
-                                    ctx.moveTo(6, 7.6)
-                                    ctx.lineTo(8.8, 7.6)
-                                    ctx.stroke()
-                                }
-                                Component.onCompleted: requestPaint()
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "评论 " + value("commentCountText", "0")
-                                color: Theme.primary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSmall
-                                font.bold: true
-                                elide: Text.ElideRight
-                                width: 88
-                            }
-                        }
-
-                        MouseArea {
-                            id: commentActionArea
-                            anchors.fill: parent
-                            onClicked: detailPage.openComments()
-                        }
-                    }
+                }
+                Components.Action {
+                    width: (parent.width - 6) / 2; height: 30
+                    label: "评论 " + value("commentCountText", "0")
+                    icon: "messages-square"
+                    selected: true
+                    onClicked: detailPage.openComments()
                 }
             }
         }
     }
 
     Rectangle {
-        visible: detailPage.imageFullscreenVisible
+        id: dynamicFullscreenOverlay
+        visible: opacity > 0
+        enabled: detailPage.imageFullscreenVisible
+        opacity: detailPage.imageFullscreenVisible ? 1 : 0
         anchors.fill: parent
-        color: "#E6000000"
+        color: Theme.withAlpha(Theme.bgPrimary, 0.94)
         z: 100
+        Behavior on opacity {
+            NumberAnimation {
+                duration: detailPage.imageFullscreenVisible ? 165 : 130
+                easing.type: detailPage.imageFullscreenVisible ? Easing.OutQuad : Easing.InQuad
+            }
+        }
+        onVisibleChanged: {
+            if (!visible && !detailPage.imageFullscreenVisible) detailPage.fullscreenImageUrl = ""
+        }
+
+        function close() {
+            detailPage.imageFullscreenVisible = false
+        }
 
         MouseArea {
             anchors.fill: parent
-            onClicked: {
-                detailPage.imageFullscreenVisible = false
-                detailPage.fullscreenImageUrl = ""
-            }
+            onClicked: dynamicFullscreenOverlay.close()
         }
 
         Image {
             anchors.fill: parent
             anchors.margins: 8
+            scale: detailPage.imageFullscreenVisible ? 1.0 : 0.94
+            Behavior on scale {
+                NumberAnimation {
+                    duration: detailPage.imageFullscreenVisible ? 190 : 130
+                    easing.type: detailPage.imageFullscreenVisible ? Easing.OutCubic : Easing.InQuad
+                }
+            }
             // 大图查看：保留原图，不加 sourceSize 限制
             source: ImageUrl.prioritizedSource(ImageUrl.originalImageSource(detailPage.fullscreenImageUrl), true)
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             smooth: true
+        }
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 6
+            anchors.rightMargin: 8
+            width: 28
+            height: 26
+            radius: 8
+            color: dynCloseArea.pressed
+                   ? Theme.border
+                   : Theme.withAlpha(Theme.bgSecondary, 0.9)
+            border.color: Theme.borderLight
+            border.width: 1
+            scale: dynCloseArea.pressed ? 0.92 : 1.0
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 95 } }
+
+            Components.Glyph {
+                anchors.centerIn: parent
+                width: 14
+                name: "x"
+                ink: Theme.textPrimary
+            }
+
+            MouseArea {
+                id: dynCloseArea
+                anchors.fill: parent
+                anchors.margins: -4
+                onClicked: dynamicFullscreenOverlay.close()
+            }
         }
     }
 

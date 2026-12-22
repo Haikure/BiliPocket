@@ -11,8 +11,22 @@ Rectangle {
 
     property var controller: null
     property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
+    property bool listReady: false
+    property bool listAttached: false
+
+    function syncListReady() {
+        if (visible && !pageTransitionActive) {
+            listReady = true
+            listAttached = true
+        } else if (!visible) {
+            listReady = false
+        }
+    }
     property var upMid: 0
     property var upFromViewAid: 0
+    property real _activeUpMid: 0
+    property real _activeFromViewAid: 0
     property bool upVideosRequested: false
     property bool upSeasonsRequested: false
     property bool upInfoRequested: false
@@ -25,7 +39,12 @@ Rectangle {
     property int locatedLastWatchedIndex: -1
     property bool upSearchMode: false
     property string upSearchKeyword: ""
+    property real savedMainContentY: 0
+    property real savedFilterContentX: 0
+    property real savedUpVideoContentX: 0
+    property real savedUpDynamicContentY: 0
     property real savedUpSearchContentX: 0
+    property bool hasSavedScrollState: false
     property int upVideoPreloadWindow: 5
     property bool instantReadyTransition: false
     readonly property bool upContentReady: upInfoReady && controller && controller.upUserMid === Number(upMid) && controller.upUserName.length > 0
@@ -44,11 +63,73 @@ Rectangle {
         })
     }
 
+    function captureScrollState() {
+        if (mainFlick) savedMainContentY = mainFlick.contentY
+        if (filterFlick) savedFilterContentX = filterFlick.contentX
+        if (upVideoList) savedUpVideoContentX = upVideoList.contentX
+        if (upDynamicList) savedUpDynamicContentY = upDynamicList.contentY
+        if (upSearchResultList) savedUpSearchContentX = upSearchResultList.contentX
+        hasSavedScrollState = true
+    }
+
+    function _applyListContentX(listView, targetX) {
+        if (!listView || listView.count <= 0) return
+        var minX = listView.originX - listView.leftMargin
+        var maxX = Math.max(minX, listView.originX + listView.contentWidth + listView.rightMargin - listView.width)
+        listView.contentX = Math.max(minX, Math.min(targetX, maxX))
+    }
+
+    function _applyListContentY(listView, targetY) {
+        if (!listView || listView.count <= 0) return
+        var minY = listView.originY - listView.topMargin
+        var maxY = Math.max(minY, listView.originY + listView.contentHeight + listView.bottomMargin - listView.height)
+        listView.contentY = Math.max(minY, Math.min(targetY, maxY))
+    }
+
+    function applySavedScrollState() {
+        if (!hasSavedScrollState) return
+        if (mainFlick) {
+            var maxMainY = Math.max(0, mainFlick.contentHeight - mainFlick.height)
+            mainFlick.contentY = Math.max(0, Math.min(savedMainContentY, maxMainY))
+        }
+        if (filterFlick) {
+            var maxFilterX = Math.max(0, filterFlick.contentWidth - filterFlick.width)
+            filterFlick.contentX = Math.max(0, Math.min(savedFilterContentX, maxFilterX))
+        }
+        if (!upSearchMode && !upDynamicMode) {
+            _applyListContentX(upVideoList, savedUpVideoContentX)
+        } else if (!upSearchMode && upDynamicMode) {
+            _applyListContentY(upDynamicList, savedUpDynamicContentY)
+        } else if (upSearchMode) {
+            _applyListContentX(upSearchResultList, savedUpSearchContentX)
+        }
+    }
+
+    function restoreScrollState() {
+        if (!hasSavedScrollState) return
+        applySavedScrollState()
+        Qt.callLater(function() {
+            if (!upPage.visible || !upPage.hasSavedScrollState) return
+            upPage.applySavedScrollState()
+            Qt.callLater(function() {
+                if (!upPage.visible || !upPage.hasSavedScrollState) return
+                upPage.applySavedScrollState()
+            })
+        })
+    }
+
     function resetScrollState() {
+        hasSavedScrollState = false
+        savedMainContentY = 0
+        savedFilterContentX = 0
+        savedUpVideoContentX = 0
+        savedUpDynamicContentY = 0
+        savedUpSearchContentX = 0
         Qt.callLater(function() {
             mainFlick.contentY = 0
             filterFlick.contentX = 0
-            upVideoList.contentX = 0
+            upVideoList.contentX = upVideoList.originX - upVideoList.leftMargin
+            upDynamicList.contentY = upDynamicList.originY - upDynamicList.topMargin
             clampScrollState()
         })
     }
@@ -58,8 +139,11 @@ Rectangle {
         locatingLastWatchedFetches = 0
         locatingLastWatchedAroundRequested = false
         locatedLastWatchedIndex = -1
+        savedUpVideoContentX = 0
+        savedUpDynamicContentY = 0
         Qt.callLater(function() {
-            upVideoList.contentX = 0
+            upVideoList.contentX = upVideoList.originX - upVideoList.leftMargin
+            upDynamicList.contentY = upDynamicList.originY - upDynamicList.topMargin
             clampScrollState()
         })
     }
@@ -190,7 +274,6 @@ Rectangle {
         upInfoReady = true
         upInfoRequested = true
         requestScheduled = false
-        initialFetchTimer.stop()
         requestUpDependentData(midVal)
         if (!wasReady) {
             Qt.callLater(function() {
@@ -310,10 +393,11 @@ Rectangle {
         var midVal = Number(upMid)
         if (!visible || !controller || !midVal || midVal <= 0) return
         if (rootRef && rootRef.currentPage !== "up") return
+        if (pageTransitionActive) return
         if (syncPreloadedUpState()) return
         if (upInfoRequested || requestScheduled) return
         requestScheduled = true
-        initialFetchTimer.restart()
+        Qt.callLater(performInitialFetch)
     }
 
     function performInitialFetch() {
@@ -321,10 +405,20 @@ Rectangle {
         requestScheduled = false
         if (!visible || !controller || !midVal || midVal <= 0) return
         if (rootRef && rootRef.currentPage !== "up") return
+        if (pageTransitionActive) return
         if (syncPreloadedUpState()) return
         if (upInfoRequested) return
         upInfoRequested = true
         controller.up.fetchUpInfo(midVal)
+    }
+
+    onPageTransitionActiveChanged: {
+        syncListReady()
+        if (!pageTransitionActive && visible) {
+            syncPreloadedUpState()
+            scheduleInitialFetch()
+            scheduleUpVideoPreload()
+        }
     }
 
     function formatFanCount(value) {
@@ -338,8 +432,9 @@ Rectangle {
     }
 
     onUpMidChanged: {
-        initialFetchTimer.stop()
-        var midVal = Number(upMid)
+        var midVal = Number(upMid || 0)
+        if (midVal === _activeUpMid) return
+        _activeUpMid = midVal
         upVideosRequested = false
         upSeasonsRequested = false
         upInfoRequested = false
@@ -374,6 +469,9 @@ Rectangle {
     }
 
     onUpFromViewAidChanged: {
+        var aidVal = Number(upFromViewAid || 0)
+        if (aidVal === _activeFromViewAid) return
+        _activeFromViewAid = aidVal
         locatingLastWatched = false
         locatingLastWatchedFetches = 0
         locatingLastWatchedAroundRequested = false
@@ -381,9 +479,11 @@ Rectangle {
     }
 
     onVisibleChanged: {
+        syncListReady()
         if (visible) {
             var midVal = Number(upMid)
-            if (controller && controller.upUserMid !== midVal && controller.up) {
+            var switchedUp = !!(controller && controller.upUserMid !== midVal && controller.up)
+            if (switchedUp) {
                 upInfoReady = false
                 var videoModel = controller.up.upVideoModel()
                 if (videoModel && videoModel.clear) videoModel.clear()
@@ -394,20 +494,43 @@ Rectangle {
                 upPage.resetUpSearchState()
             }
             syncPreloadedUpState()
-            resetScrollState()
+            if (switchedUp) {
+                resetScrollState()
+            } else if (hasSavedScrollState) {
+                restoreScrollState()
+            }
             scheduleInitialFetch()
             scheduleUpVideoPreload()
+        } else {
+            captureScrollState()
         }
     }
 
-    onUpSearchModeChanged: scheduleUpVideoPreload()
-    onUpDynamicModeChanged: scheduleUpVideoPreload()
+    property real listModeOffsetX: 0
 
-    Timer {
-        id: initialFetchTimer
-        interval: Theme.animNormal + 16
-        repeat: false
-        onTriggered: upPage.performInitialFetch()
+    NumberAnimation {
+        id: listModeTransition
+        target: upPage
+        property: "listModeOffsetX"
+        to: 0
+        duration: Theme.animFast
+        easing.type: Easing.OutCubic
+    }
+
+    function playListModeTransition(forward) {
+        listModeTransition.stop()
+        listModeOffsetX = forward ? 12 : -12
+        listModeTransition.from = listModeOffsetX
+        listModeTransition.start()
+    }
+
+    onUpSearchModeChanged: {
+        scheduleUpVideoPreload()
+        if (visible && !pageTransitionActive) playListModeTransition(upSearchMode)
+    }
+    onUpDynamicModeChanged: {
+        scheduleUpVideoPreload()
+        if (visible && !pageTransitionActive) playListModeTransition(upDynamicMode)
     }
 
     Timer {
@@ -418,6 +541,9 @@ Rectangle {
     }
 
     Component.onCompleted: {
+        _activeUpMid = Number(upMid || 0)
+        _activeFromViewAid = Number(upFromViewAid || 0)
+        syncListReady()
         var midVal = Number(upMid)
         if (controller && controller.upUserMid !== midVal && controller.up) {
             var videoModel = controller.up.upVideoModel()
@@ -510,6 +636,12 @@ Rectangle {
                     color: Theme.bgTertiary
                     border.color: Theme.primary
                     border.width: 2
+
+                    Components.Glyph {
+                        anchors.centerIn: parent
+                        width: 30; name: "user-round"; ink: Theme.primaryLight
+                        visible: avatarImage.status !== Image.Ready
+                    }
 
                     // 圆形裁剪由 image provider 的 round/ 前缀完成，无需 OpacityMask
                     Image {
@@ -665,7 +797,7 @@ Rectangle {
                                 anchors.centerIn: parent
                                 width: parent.width - 8
                                 text: controller ? controller.upVipLabel : ""
-                                color: "#FB7299"
+                                color: Theme.primaryLight
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontTiny
                                 font.bold: true
@@ -857,23 +989,9 @@ Rectangle {
                         border.color: Theme.withAlpha(Theme.primary, 0.32)
                         border.width: 1
 
-                        Canvas {
+                        Components.Glyph {
                             anchors.centerIn: parent
-                            width: 13
-                            height: 13
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.clearRect(0, 0, width, height)
-                                ctx.strokeStyle = Theme.textSecondary
-                                ctx.lineWidth = 1.6
-                                ctx.beginPath()
-                                ctx.arc(5.5, 5.5, 4, 0, Math.PI * 2, false)
-                                ctx.stroke()
-                                ctx.beginPath()
-                                ctx.moveTo(8.7, 8.7)
-                                ctx.lineTo(12, 12)
-                                ctx.stroke()
-                            }
+                            width: 15; name: "search"; ink: Theme.textSecondary
                         }
 
                         MouseArea {
@@ -1016,49 +1134,10 @@ Rectangle {
                                     anchors.centerIn: parent
                                     spacing: 4
 
-                                    Canvas {
-                                        id: dynamicChipIcon
-                                        width: 10
-                                        height: 10
+                                    Components.Glyph {
+                                        width: 12; name: "activity"
+                                        ink: dynamicChip.selected ? Theme.primaryLight : Theme.textSecondary
                                         anchors.verticalCenter: parent.verticalCenter
-                                        property bool selected: dynamicChip.selected
-                                        onSelectedChanged: requestPaint()
-                                        onPaint: {
-                                            var ctx = getContext("2d")
-                                            ctx.clearRect(0, 0, width, height)
-                                            var c = dynamicChip.selected ? Theme.textOnPrimary : Theme.textSecondary
-                                            ctx.strokeStyle = c
-                                            ctx.fillStyle = c
-                                            ctx.lineWidth = 1.1
-                                            ctx.lineCap = "round"
-                                            ctx.lineJoin = "round"
-
-                                            ctx.beginPath()
-                                            ctx.moveTo(1.2, 2)
-                                            ctx.lineTo(8.8, 2)
-                                            ctx.quadraticCurveTo(9.4, 2, 9.4, 2.6)
-                                            ctx.lineTo(9.4, 7.8)
-                                            ctx.quadraticCurveTo(9.4, 8.4, 8.8, 8.4)
-                                            ctx.lineTo(1.2, 8.4)
-                                            ctx.quadraticCurveTo(0.6, 8.4, 0.6, 7.8)
-                                            ctx.lineTo(0.6, 2.6)
-                                            ctx.quadraticCurveTo(0.6, 2, 1.2, 2)
-                                            ctx.closePath()
-                                            ctx.stroke()
-
-                                            ctx.beginPath()
-                                            ctx.arc(3, 4, 0.9, 0, Math.PI * 2, false)
-                                            ctx.fill()
-
-                                            ctx.beginPath()
-                                            ctx.moveTo(1.2, 7.6)
-                                            ctx.lineTo(3.5, 5.6)
-                                            ctx.lineTo(5.1, 6.9)
-                                            ctx.lineTo(6.8, 5.1)
-                                            ctx.lineTo(8.8, 7.6)
-                                            ctx.stroke()
-                                        }
-                                        Component.onCompleted: requestPaint()
                                     }
 
                                     Text {
@@ -1198,12 +1277,14 @@ Rectangle {
                 Components.LoadMoreListView {
                     id: upVideoList
                     visible: !upPage.upSearchMode && !upPage.upDynamicMode
+                    transform: Translate { x: upPage.listModeOffsetX }
                     width: parent.width
                     height: 135
                     anchors.top: filterStrip.bottom
                     anchors.topMargin: Theme.spacingNormal
                     spacing: 6
-                    model: controller ? controller.up.upVideoModel() : null
+                    model: (upPage.listAttached && !upPage.upSearchMode && !upPage.upDynamicMode && controller)
+                           ? controller.up.upVideoModel() : null
                     leftMargin: 4
                     rightMargin: 4
                     // 反向加载（“上次观看”定位后往前翻）用 _loadingPrevious，正向仍走内置 loadingMore
@@ -1241,7 +1322,7 @@ Rectangle {
                         height: upVideoList.height
                         videoTitle: model.title || ""
                         coverUrl: model.pic || ""
-                        imageActive: upPage.visible
+                        imageActive: upPage.visible && upPage.listReady
                         preferOffscreenPlaceholder: controller && controller.videoCardOffscreenPlaceholderEnabled
                         upName: model.ownerName || ""
                         viewCount: model.views || ""
@@ -1253,11 +1334,15 @@ Rectangle {
                         partCount: model.partCount || 1
                         titleScale: 0.9
                         subScale: 0.85
-                        onClicked: upPage.videoSelected(bvid)
+                        onClicked: {
+                            upPage.captureScrollState()
+                            upPage.videoSelected(bvid)
+                        }
                     }
 
                     Row {
-                        visible: upVideoList.count === 0 && controller && controller.isLoading
+                        visible: upVideoList.count === 0
+                                 && (!upPage.listAttached || (controller && controller.isLoading) || (upVideoList.model && upVideoList.model.loading))
                         anchors.left: parent.left
                         anchors.leftMargin: 4
                         anchors.verticalCenter: parent.verticalCenter
@@ -1267,7 +1352,7 @@ Rectangle {
                             Components.VideoCardCompact {
                                 height: upVideoList.height
                                 placeholder: true
-                                        titleScale: 0.9
+                                titleScale: 0.9
                                 subScale: 0.85
                             }
                         }
@@ -1277,6 +1362,7 @@ Rectangle {
                 Components.LoadMoreListView {
                     id: upDynamicList
                     visible: !upPage.upSearchMode && upPage.upDynamicMode
+                    transform: Translate { x: upPage.listModeOffsetX }
                     width: parent.width
                     height: 135
                     anchors.top: filterStrip.bottom
@@ -1287,7 +1373,8 @@ Rectangle {
                     cacheBuffer: 360
                     displayMarginBeginning: 120
                     displayMarginEnd: Theme.listDisplayMargin
-                    model: controller && controller.feed ? controller.feed.upDynamicModel() : null
+                    model: (upPage.listAttached && !upPage.upSearchMode && upPage.upDynamicMode && controller && controller.feed)
+                           ? controller.feed.upDynamicModel() : null
                     leftMargin: 6
                     rightMargin: 6
                     topMargin: 1
@@ -1316,8 +1403,9 @@ Rectangle {
                         isArticle: model.isArticle || false
                         isLive: model.isLive || false
                         isForward: model.isForward || false
-                        imageActive: upPage.visible && upPage.upDynamicMode
+                        imageActive: upPage.visible && upPage.listReady && upPage.upDynamicMode
                         onClicked: {
+                            upPage.captureScrollState()
                             if (bvid && bvid.length > 0) {
                                 upPage.videoSelected(bvid)
                             } else {
@@ -1329,17 +1417,29 @@ Rectangle {
                     onLoadMoreRequested: {
                         if (controller && controller.feed) controller.feed.fetchMoreUpDynamics()
                     }
+
+                    Components.ListSkeleton {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        variant: "feed"
+                        count: 2
+                        visible: upDynamicList.count === 0
+                                 && (!upPage.listAttached || (upDynamicList.model && upDynamicList.model.loading))
+                    }
                 }
 
                 Components.LoadMoreListView {
                     id: upSearchResultList
                     visible: upPage.upSearchMode
+                    transform: Translate { x: upPage.listModeOffsetX }
                     width: parent.width
                     height: 135
                     anchors.top: videoHeader.bottom
                     anchors.topMargin: Theme.spacingSmall
                     spacing: 6
-                    model: controller && controller.up ? controller.up.upSearchVideoModel() : null
+                    model: (upPage.listAttached && upPage.upSearchMode && controller && controller.up)
+                           ? controller.up.upSearchVideoModel() : null
                     leftMargin: 4
                     rightMargin: 4
 
@@ -1347,7 +1447,7 @@ Rectangle {
                         height: upSearchResultList.height
                         videoTitle: model.title || ""
                         coverUrl: model.pic || ""
-                        imageActive: upPage.visible && upPage.upSearchMode
+                        imageActive: upPage.visible && upPage.listReady && upPage.upSearchMode
                         preferOffscreenPlaceholder: controller && controller.videoCardOffscreenPlaceholderEnabled
                         upName: model.ownerName || ""
                         viewCount: model.views || ""
@@ -1357,7 +1457,7 @@ Rectangle {
                         titleScale: 0.9
                         subScale: 0.85
                         onClicked: {
-                            upPage.savedUpSearchContentX = upSearchResultList.contentX
+                            upPage.captureScrollState()
                             upPage.videoSelected(bvid)
                         }
                     }
@@ -1522,6 +1622,8 @@ Rectangle {
                 Canvas {
                     width: 64
                     height: 64
+                    smooth: true
+                    antialiasing: true
                     property int paintToken: upPage.skeletonPaintToken
                     Component.onCompleted: requestPaint()
                     onPaintTokenChanged: requestPaint()

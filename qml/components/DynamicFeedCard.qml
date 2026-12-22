@@ -36,9 +36,13 @@ Item {
     readonly property string typeLabel: isLive ? "直播"
                                                : (isArticle ? "文章"
                                                             : (isImage ? "图文" : "动态"))
-    property string avatarSource: cdnImageSource(authorFace, "@50w_50h")
-    property string coverSource: cdnImageSource(majorCover, "@320w_170h")
-    property string origCoverSource: cdnImageSource(origCover, "@320w_170h")
+    property string avatarSource: ""
+    property string coverSource: ""
+    property string origCoverSource: ""
+    property string _loadedAuthorFace: ""
+    property string _loadedMajorCover: ""
+    property string _loadedOrigCover: ""
+    property bool _picturesUnlocked: false
 
     signal clicked(string bvid)
 
@@ -51,13 +55,83 @@ Item {
         return ImageUrl.prioritizedSource(ImageUrl.cdnImageSource(url, suffix), imagesInViewport)
     }
 
+    function avatarProviderSource(faceUrl) {
+        if (!faceUrl) return ""
+        var s = String(faceUrl)
+        if (s.indexOf("image://") === 0 || s.indexOf("data:image/") === 0) return s
+        return ImageUrl.prioritizedSource("image://bili/round/size/48x48/" + encodeURIComponent(s),
+                                          card.imagesInViewport)
+    }
+
+    function syncImages() {
+        // 离开页面预加载下一页或动画期间不清空已加载的图，仅推迟新图加载；
+        // 且同一 URL 已 Ready 时不再因 priority/ 前缀变化改写 source 引起闪烁。
+        if (!authorFace) {
+            avatarSource = ""
+            _loadedAuthorFace = ""
+        } else {
+            if (_loadedAuthorFace.length > 0 && _loadedAuthorFace !== authorFace) {
+                avatarSource = ""
+                _loadedAuthorFace = ""
+            }
+            if (imageActive && (_loadedAuthorFace !== authorFace || avatarSource.length === 0 || avatarImage.status !== Image.Ready)) {
+                var nextAvatar = avatarProviderSource(authorFace)
+                if (avatarSource !== nextAvatar) avatarSource = nextAvatar
+                _loadedAuthorFace = authorFace
+            }
+        }
+
+        if (!majorCover) {
+            coverSource = ""
+            _loadedMajorCover = ""
+        } else {
+            if (_loadedMajorCover.length > 0 && _loadedMajorCover !== majorCover) {
+                coverSource = ""
+                _loadedMajorCover = ""
+            }
+            if (imageActive && (_loadedMajorCover !== majorCover || coverSource.length === 0 || mainCoverImage.status !== Image.Ready)) {
+                var nextCover = cdnImageSource(majorCover, "@320w_170h")
+                if (coverSource !== nextCover) coverSource = nextCover
+                _loadedMajorCover = majorCover
+            }
+        }
+
+        if (!origCover) {
+            origCoverSource = ""
+            _loadedOrigCover = ""
+        } else {
+            if (_loadedOrigCover.length > 0 && _loadedOrigCover !== origCover) {
+                origCoverSource = ""
+                _loadedOrigCover = ""
+            }
+            if (imageActive && (_loadedOrigCover !== origCover || origCoverSource.length === 0 || origCoverImage.status !== Image.Ready)) {
+                var nextOrig = cdnImageSource(origCover, "@320w_170h")
+                if (origCoverSource !== nextOrig) origCoverSource = nextOrig
+                _loadedOrigCover = origCover
+            }
+        }
+
+        if (imageActive) {
+            _picturesUnlocked = true
+        }
+    }
+
     function updateImagePriority() {
         var view = ListView.view
         imagesInViewport = !view || (y + height >= view.contentY && y <= view.contentY + view.height)
+        syncImages()
     }
     Component.onCompleted: updateImagePriority()
     onYChanged: updateImagePriority()
     onHeightChanged: updateImagePriority()
+    onImageActiveChanged: syncImages()
+    onAuthorFaceChanged: syncImages()
+    onMajorCoverChanged: syncImages()
+    onOrigCoverChanged: syncImages()
+    onPicturesChanged: {
+        if (!imageActive) _picturesUnlocked = false
+        syncImages()
+    }
     Connections {
         target: card.ListView.view
         function onMovementEnded() { card.updateImagePriority() }
@@ -74,10 +148,10 @@ Item {
     Rectangle {
         id: bg
         anchors.fill: parent
-        radius: Theme.radiusMedium
-        color: cardArea.pressed && card.clickable ? Theme.withAlpha(Theme.primary, 0.13) : Theme.bgCard
+        radius: 9
+        color: cardArea.pressed && card.clickable ? Theme.bgCardHover : Theme.bgCard
         border.width: 1
-        border.color: card.clickable ? Theme.withAlpha(Theme.primary, 0.18) : Theme.border
+        border.color: Theme.border
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
@@ -99,17 +173,16 @@ Item {
                     radius: 7
                     color: Theme.bgTertiary
                     clip: true
+                    Glyph {
+                        anchors.centerIn: parent
+                        width: 10; name: "user-round"; ink: Theme.textTertiary
+                        visible: avatarImage.status !== Image.Ready
+                    }
                     Image {
                         id: avatarImage
                         anchors.fill: parent
                         // 圆形裁剪由 image provider 的 round/ 前缀完成，无需 OpacityMask
-                        source: {
-                            if (!card.imageActive || !card.authorFace) return ""
-                            var s = String(card.authorFace)
-                            if (s.indexOf("image://") === 0 || s.indexOf("data:image/") === 0) return s
-                            return ImageUrl.prioritizedSource("image://bili/round/size/48x48/" + encodeURIComponent(s),
-                                                              card.imagesInViewport)
-                        }
+                        source: card.avatarSource
                         sourceSize: Qt.size(48, 48)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
@@ -183,8 +256,9 @@ Item {
                                 color: Theme.bgSecondary
                                 clip: true
                                 Image {
+                                    id: origCoverImage
                                     anchors.fill: parent
-                                    source: card.imageActive ? card.origCoverSource : ""
+                                    source: card.origCoverSource
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                 }
@@ -206,9 +280,22 @@ Item {
                         width: parent.width
                         height: 12
                         spacing: 8
-                        Text { text: "转 " + card.repostCountText; color: Theme.textTertiary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
-                        Text { text: "评 " + card.commentCountText; color: Theme.textTertiary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
-                        Text { text: "赞 " + card.likeCountText; color: Theme.textTertiary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                        Repeater {
+                            model: [
+                                { icon: "share-2", count: card.repostCountText },
+                                { icon: "messages-square", count: card.commentCountText },
+                                { icon: "thumbs-up", count: card.likeCountText }
+                            ]
+                            Row {
+                                spacing: 3
+                                Glyph { width: 10; name: modelData.icon; ink: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
+                                Text {
+                                    text: modelData.count; color: Theme.textTertiary
+                                    font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -222,9 +309,10 @@ Item {
                     clip: true
 
                     Image {
+                        id: mainCoverImage
                         visible: card.majorCover.length > 0 || card.isVideo
                         anchors.fill: parent
-                        source: card.imageActive ? card.coverSource : ""
+                        source: card.coverSource
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         smooth: true
@@ -243,7 +331,7 @@ Item {
                                 clip: true
                                 Image {
                                     anchors.fill: parent
-                                    source: card.imageActive ? card.cdnImageSource(card.pictureAt(index), "@320w_170h") : ""
+                                    source: (card.imageActive || card._picturesUnlocked) ? card.cdnImageSource(card.pictureAt(index), "@320w_170h") : ""
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     smooth: true

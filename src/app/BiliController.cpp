@@ -98,6 +98,7 @@ BiliController::BiliController(QObject *parent)
       m_isLoading(false), m_loadingCount(0),
       m_popularModel(new VideoListModel(this)),
       m_rankingModel(new VideoListModel(this)),
+      m_weeklyModel(new VideoListModel(this)),
       m_searchModel(new SearchResultModel(this)),
       m_upSearchModel(new SearchResultModel(this)),
       m_commentModel(new CommentListModel(this)),
@@ -119,8 +120,10 @@ BiliController::BiliController(QObject *parent)
   connect(BiliDownloadQueue::instance(), &BiliDownloadQueue::message, this, &BiliController::toastMessage);
   connect(m_network, &BiliNetwork::requestsCanceled, this, [this]() {
     m_loginInfoRefreshPending = false;
+    const bool wasUserInfoPending = m_userInfoRefreshPending;
     m_userInfoRefreshPending = false;
     m_subtitleItemsLoadingKey.clear();
+    if (wasUserInfoPending) emit userProfileStateChanged();
   });
   connect(m_network, &BiliNetwork::apiServerRestartFailed, this, [this]() {
     if (m_destroying) return;
@@ -301,6 +304,8 @@ int BiliController::userFollowing() const { return m_userFollowing; }
 QString BiliController::userSign() const { return m_userSign; }
 QString BiliController::userVipLabel() const { return m_userVipLabel; }
 bool BiliController::userIsVip() const { return m_userIsVip; }
+bool BiliController::userInfoLoaded() const { return m_userInfoUpdatedAtMs > 0; }
+bool BiliController::userInfoLoading() const { return m_userInfoRefreshPending; }
 
 QString BiliController::globalError() const { return m_globalError; }
 bool BiliController::isLoading() const { return m_isLoading; }
@@ -500,6 +505,7 @@ void BiliController::cancelAll() {
   // 重置各模型加载状态，避免它们因 abort 后未恢复而阻塞后续操作
   if (m_popularModel) m_popularModel->setLoading(false);
   if (m_rankingModel) m_rankingModel->setLoading(false);
+  if (m_weeklyModel) m_weeklyModel->setLoading(false);
   if (m_searchModel) m_searchModel->setLoading(false);
   if (m_commentModel) m_commentModel->setLoading(false);
   if (m_commentReplyModel) m_commentReplyModel->setLoading(false);
@@ -553,6 +559,7 @@ void BiliController::clearLocalLoginState() {
   setLikeState(false);
   setWatchLaterState(false);
   emit loginStateChanged();
+  emit userProfileStateChanged();
 }
 
 // ====== QML API delegates ======

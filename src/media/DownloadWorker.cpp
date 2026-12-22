@@ -273,10 +273,15 @@ public:
           if (live.id != task.id) continue;
 
           if (live.state == QLatin1String("deleting")) {
+            QString delErr;
+            if (live.deleteOutput) {
+              if (live.output.isEmpty() && !task.output.isEmpty()) live.output = task.output;
+              m_mgr->removePublishedFiles(live, &delErr);
+            }
             QDir dir(m_mgr->taskDir(live.id));
-            if (dir.exists() && !dir.removeRecursively()) {
+            if (!delErr.isEmpty() || (dir.exists() && !dir.removeRecursively())) {
               live.state = QStringLiteral("error");
-              live.status = QStringLiteral("清理失败");
+              live.status = delErr.isEmpty() ? QStringLiteral("清理失败") : delErr;
             } else {
               m_mgr->m_tasks.removeAt(i);
               m_mgr->resetPauseAfterRemoval();

@@ -30,205 +30,70 @@ Rectangle {
     // ═══════════════════════════════════════════════════════════
     // 搜索栏
     // ═══════════════════════════════════════════════════════════
-    Rectangle {
+    Item {
         id: searchBar
         width: parent.width
         height: 38
-        color: Theme.bgSecondary
         z: 10
 
-        Row {
-            anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 6
-            spacing: 6
-
-            // ── 返回按钮 ──
-            Item {
-                width: 36
-                height: 36
-                anchors.verticalCenter: parent.verticalCenter
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 30
-                    height: 30
-                    radius: 8
-                    color: backBtnArea.pressed
-                    ? Qt.rgba(0.15, 0.56, 0.94, 0.15)
-                    : "transparent"
-
-                    Behavior on color {
-                        ColorAnimation { duration: 100 }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "‹"
-                        color: Theme.primary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 22
-                        font.weight: Font.Bold
-                    }
-                }
-
-                MouseArea {
-                    id: backBtnArea
-                    anchors.fill: parent
-                    onClicked: searchPage.backClicked()
-                }
-            }
-
-            // ── 搜索输入框 ──
-            Rectangle {
-                id: searchInputBox
-                width: parent.width - 36 - 52 - 32 - 18
-                height: 30
-                radius: 15
-                anchors.verticalCenter: parent.verticalCenter
-                color: Theme.bgInput
-                border.width: 1.5
-                border.color: searchInputArea.pressed
-                ? Theme.primary
-                : Qt.rgba(0, 0, 0, 0.06)
-
-                Behavior on border.color {
-                    ColorAnimation { duration: 150 }
-                }
-
-                Row {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 10
-                    spacing: 8
-
-                    // 搜索图标
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "🔍"
-                        font.pixelSize: 11
-                        opacity: 0.4
-                    }
-
-                    // 显示文本
-                    Text {
-                        id: displayText
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 30
-                        text: searchInput.text.length > 0
-                        ? searchInput.text
-                        : "搜索视频、UP主..."
-                        color: searchInput.text.length > 0
-                        ? Theme.textPrimary
-                        : Theme.textTertiary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 13
-                        elide: Text.ElideRight
-                    }
-                }
-
-                // 清除按钮
-                Rectangle {
-                    visible: searchInput.text.length > 0
-                    anchors.right: parent.right
-                    anchors.rightMargin: 6
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 18
-                    height: 18
-                    radius: 9
-                    color: clearBtnArea.pressed
-                    ? Qt.rgba(0, 0, 0, 0.15)
-                    : Qt.rgba(0, 0, 0, 0.08)
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "×"
-                        color: Theme.textSecondary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                    }
-
-                    MouseArea {
-                        id: clearBtnArea
-                        anchors.fill: parent
-                        onClicked: {
-                            searchInput.text = "";
-                            showResults = false;
-                        }
-                    }
-                }
-
-                // 隐藏的 TextInput 用于存储
-                TextInput {
-                    id: searchInput
-                    visible: false
-                }
-
-                // 点击触发键盘
-                MouseArea {
-                    id: searchInputArea
-                    anchors.fill: parent
-                    anchors.leftMargin: -4
-                    // 文字为空时原值 0-4 为负外边距，改为非负
-                    anchors.rightMargin: searchInput.text.length > 0 ? 22 : 0
-                    anchors.topMargin: -6
-                    anchors.bottomMargin: -6
-                    onClicked: searchKeyboard.open(searchInput.text)
-                }
-            }
-
-            // ── 搜索按钮 ──
-            Rectangle {
-                width: 52
-                height: 30
-                radius: 15
-                anchors.verticalCenter: parent.verticalCenter
-                color: searchBtnArea.pressed
-                ? Theme.primaryDark
-                : Theme.primary
-
-                Behavior on color {
-                    ColorAnimation { duration: 80 }
-                }
-
-                scale: searchBtnArea.pressed ? 0.95 : 1.0
-                Behavior on scale {
-                    NumberAnimation { duration: 80 }
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "搜索"
-                    color: "#FFFFFF"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.Bold
-                }
-
-                MouseArea {
-                    id: searchBtnArea
-                    anchors.fill: parent
-                    onClicked: doSearch()
-                }
-            }
+        Components.Action {
+            id: searchBack
+            x: 8; y: 3; width: 31; height: 30; radius: 15
+            icon: "chevron-left"
+            onClicked: searchPage.backClicked()
+            Accessible.name: "返回"
         }
-
         Components.HomeButton {
-            anchors.right: parent.right
-            anchors.rightMargin: 6
-            anchors.verticalCenter: parent.verticalCenter
-            height: 36
+            id: searchHome
+            anchors.right: parent.right; anchors.rightMargin: 7
+            y: 3; height: 30
             onClicked: searchPage.homeRequested()
         }
-
-        // 底部分隔线
+        Components.Action {
+            id: searchSubmit
+            anchors.right: searchHome.left; anchors.rightMargin: 5
+            y: 3; width: 48; height: 30
+            primary: true
+            label: "搜索"
+            onClicked: searchPage.doSearch()
+        }
         Rectangle {
-            width: parent.width
-            height: 1
-            anchors.bottom: parent.bottom
-            color: Theme.divider
-            opacity: 0.6
+            id: searchInputBox
+            anchors.left: searchBack.right; anchors.leftMargin: 6
+            anchors.right: searchSubmit.left; anchors.rightMargin: 5
+            y: 3; height: 30; radius: 8
+            color: Theme.bgSecondary
+            border.color: searchInputArea.pressed ? Theme.accentLine : Theme.border
+            Behavior on border.color { ColorAnimation { duration: 100 } }
+
+            Components.Glyph { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 14; name: "search"; ink: Theme.textTertiary }
+            Text {
+                id: displayText
+                x: 29; width: parent.width - x - (searchInput.text.length ? 27 : 6)
+                anchors.verticalCenter: parent.verticalCenter
+                text: searchInput.text.length ? searchInput.text : "搜索视频、UP主"
+                color: searchInput.text.length ? Theme.textPrimary : Theme.textTertiary
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                elide: Text.ElideRight
+            }
+            TextInput { id: searchInput; visible: false }
+            MouseArea {
+                id: searchInputArea
+                anchors.fill: parent
+                anchors.rightMargin: searchInput.text.length ? 26 : 0
+                onClicked: searchKeyboard.open(searchInput.text)
+            }
+            Components.Action {
+                visible: searchInput.text.length > 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26; height: 28
+                flat: true; icon: "x"; iconSize: 12
+                ink: Theme.textSecondary
+                onClicked: { searchInput.text = ""; searchPage.showResults = false }
+                Accessible.name: "清除关键词"
+            }
         }
     }
 
@@ -236,7 +101,33 @@ Rectangle {
     // 搜索逻辑
     // ═══════════════════════════════════════════════════════════
     property bool showResults: false
-    readonly property bool resultImagesActive: visible && showResults
+    property real viewOffsetX: 0
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
+
+    NumberAnimation {
+        id: searchViewTransition
+        target: searchPage
+        property: "viewOffsetX"
+        to: 0
+        duration: Theme.animNormal
+        easing.type: Easing.OutCubic
+    }
+
+    function playSearchViewTransition(forward) {
+        searchViewTransition.stop()
+        viewOffsetX = forward ? 12 : -12
+        searchViewTransition.from = viewOffsetX
+        searchViewTransition.start()
+    }
+    property bool hotAreaAttached: false
+    property bool hotSearchRequested: false
+    property bool imagesUnlocked: false
+    readonly property bool resultImagesActive: visible && showResults && imagesUnlocked
+
+    function syncImagesUnlocked() {
+        if (visible && !pageTransitionActive) imagesUnlocked = true
+        else if (!visible) imagesUnlocked = false
+    }
     property real savedResultContentX: (rootRef && rootRef.searchSavedResultX > 0) ? rootRef.searchSavedResultX : 0
 
     onSavedResultContentXChanged: {
@@ -280,6 +171,7 @@ Rectangle {
     Flickable {
         id: hotSearchArea
         visible: !showResults
+        transform: Translate { x: searchPage.viewOffsetX }
         anchors {
             top: searchBar.bottom
             bottom: parent.bottom
@@ -320,11 +212,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 4
                 
-                        Text {
-                            text: "⏳"
-                            font.pixelSize: 11
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                        Components.Glyph { width: 14; name: "history"; ink: Theme.primaryLight; anchors.verticalCenter: parent.verticalCenter }
                         Text {
                             text: "搜索历史"
                             color: Theme.textSecondary
@@ -345,16 +233,14 @@ Rectangle {
                         radius: 9
                         visible: historyRepeater.count > 0
                         color: clearHistoryArea.pressed
-                               ? Qt.rgba(0, 0, 0, 0.14)
-                               : Qt.rgba(0, 0, 0, 0.08)
+                               ? Theme.bgCardHover : Theme.bgSecondary
                 
-                        Text {
+                        Row {
                             id: clearHistoryText
                             anchors.centerIn: parent
-                            text: "🗑清空"
-                            color: Theme.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            spacing: 3
+                            Components.Glyph { width: 12; name: "trash-2"; ink: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: "清空"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
                         }
                 
                         MouseArea {
@@ -380,12 +266,12 @@ Rectangle {
                         Rectangle {
                             height: 24
                             width: historyText.implicitWidth + 22 + (historyItemArea.pressed ? 12 : 0)
-                            radius: 12
+                            radius: 8
                             color: historyItemArea.deleteArmed
-                                   ? Qt.rgba(1.0, 0.25, 0.25, 0.13)
-                                   : (historyItemArea.pressed ? Qt.rgba(0,0,0,0.10) : Qt.rgba(0,0,0,0.05))
+                                   ? Theme.withAlpha(Theme.error, 0.13)
+                                   : (historyItemArea.pressed ? Theme.bgCardHover : Theme.bgSecondary)
                             border.width: 1
-                            border.color: historyItemArea.deleteArmed ? Qt.rgba(1.0, 0.25, 0.25, 0.35) : Qt.rgba(0,0,0,0.08)
+                            border.color: historyItemArea.deleteArmed ? Theme.withAlpha(Theme.error, 0.35) : Theme.border
                             scale: historyItemArea.pressed ? 0.96 : 1.0
 
                             Behavior on width { NumberAnimation { duration: 100 } }
@@ -405,10 +291,11 @@ Rectangle {
                                     font.pixelSize: 12
                                 }
 
-                                Text {
+                                Components.Glyph {
                                     visible: historyItemArea.deleteArmed
-                                    text: "🗑"
-                                    font.pixelSize: 10
+                                    width: 12
+                                    name: historyItemArea.deleteArmed ? "trash-2" : ""
+                                    ink: Theme.error
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -455,10 +342,7 @@ Rectangle {
                 leftPadding: 4
                 bottomPadding: 2
 
-                Text {
-                    text: "🔥"
-                    font.pixelSize: 11
-                }
+                Components.Glyph { width: 14; name: "flame"; ink: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
                 Text {
                     text: "热搜榜"
                     color: Theme.textSecondary
@@ -468,16 +352,27 @@ Rectangle {
                 }
             }
 
+            Components.ListSkeleton {
+                id: hotSearchSkeleton
+                width: hotSearchCol.width
+                height: 112
+                variant: "hotSearch"
+                count: 4
+                visible: hotSearchRepeater.count === 0
+                         && (!searchPage.hotAreaAttached || !searchPage.hotSearchRequested || (controller && controller.isLoading))
+            }
+
             // 热搜项目
             Repeater {
-                model: controller ? controller.search.hotSearchModel() : null
+                id: hotSearchRepeater
+                model: searchPage.hotAreaAttached && controller ? controller.search.hotSearchModel() : null
 
                 Rectangle {
                     width: hotSearchCol.width
                     height: 26
                     radius: 6
                     color: hotItemArea.pressed
-                    ? Qt.rgba(0.15, 0.56, 0.94, 0.1)
+                    ? Theme.bgCardHover
                     : "transparent"
 
                     Behavior on color {
@@ -492,21 +387,21 @@ Rectangle {
 
                         // 排名标签
                         Rectangle {
+                            id: rankBadge
+                            readonly property color rankColor: index === 0 ? "#FF6B6B"
+                                                               : index === 1 ? "#FFA94D"
+                                                               : index === 2 ? "#FFD43B"
+                                                               : Theme.textTertiary
                             width: 18
                             height: 18
                             radius: 4
                             anchors.verticalCenter: parent.verticalCenter
-                            color: {
-                                if (index === 0) return "#FF6B6B";
-                                if (index === 1) return "#FFA94D";
-                                if (index === 2) return "#FFD43B";
-                                return Qt.rgba(0, 0, 0, 0.05);
-                            }
+                            color: index < 3 ? Theme.withAlpha(rankColor, 0.16) : Theme.bgSecondary
 
                             Text {
                                 anchors.centerIn: parent
                                 text: (index + 1).toString()
-                                color: index < 3 ? "#FFFFFF" : Theme.textTertiary
+                                color: rankBadge.rankColor
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 10
                                 font.weight: Font.Bold
@@ -518,7 +413,7 @@ Rectangle {
                             text: model.keyword || ""
                             color: Theme.textPrimary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 13
+                            font.pixelSize: 11
                             elide: Text.ElideRight
                             width: hotSearchCol.width - 44
                             anchors.verticalCenter: parent.verticalCenter
@@ -544,6 +439,7 @@ Rectangle {
     Components.LoadMoreListView {
         id: searchResultList
         visible: showResults
+        transform: Translate { x: searchPage.viewOffsetX }
         anchors {
             top: searchBar.bottom
             bottom: parent.bottom
@@ -622,10 +518,11 @@ Rectangle {
             anchors.centerIn: parent
             spacing: 6
 
-            Text {
+            Components.Glyph {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "📭"
-                font.pixelSize: 24
+                width: 24
+                name: "inbox"
+                ink: Theme.textTertiary
                 opacity: 0.4
             }
 
@@ -678,34 +575,55 @@ Rectangle {
     // ═══════════════════════════════════════════════════════════
     Components.LoadingIndicator {
         anchors.centerIn: parent
-        running: controller ? controller.isLoading : false
+        running: controller && controller.isLoading
+                 && !(showResults && searchResultList.count === 0)
+                 && !(!showResults && hotSearchSkeleton.visible)
         onCancelRequested: {
             if (controller) controller.cancelAll();
         }
     }
 
     // ═══════════════════════════════════════════════════════════
-    // 初始化
+    // 初始化（等待切页动画结束后再挂热搜/历史与发起请求，避免动画掉帧）
     // ═══════════════════════════════════════════════════════════
-    Component.onCompleted: {
-        if (controller) {
-            // 返回搜索页时，如果已有结果就直接恢复，不再触发新的请求
-            var searchModel = controller.search.searchModel();
-            if (searchModel && searchModel.keyword && searchModel.count > 0) {
-                searchInput.text = searchModel.keyword;
-                showResults = true;
-                restoreSearchPosition();
-            } else {
-                controller.search.fetchHotSearch();
-            }
+    function prepareInitialSearchView() {
+        if (!visible || pageTransitionActive) return
+        if (!hotAreaAttached) hotAreaAttached = true
+        if (!controller) return
+        // 返回搜索页时，如果已有结果就直接恢复，不再触发新的请求
+        var searchModel = controller.search.searchModel()
+        if (searchModel && searchModel.keyword && searchModel.count > 0) {
+            searchInput.text = searchModel.keyword
+            showResults = true
+            restoreSearchPosition()
+        } else if (!hotSearchRequested) {
+            hotSearchRequested = true
+            controller.search.fetchHotSearch()
         }
     }
 
+    onPageTransitionActiveChanged: {
+        syncImagesUnlocked()
+        if (!pageTransitionActive && visible) Qt.callLater(prepareInitialSearchView)
+    }
+
+    Component.onCompleted: {
+        syncImagesUnlocked()
+        if (visible && !pageTransitionActive) Qt.callLater(prepareInitialSearchView)
+    }
+
     onVisibleChanged: {
-        if (visible) restoreSearchPosition();
+        syncImagesUnlocked()
+        if (visible) {
+            if (!pageTransitionActive) Qt.callLater(prepareInitialSearchView)
+            restoreSearchPosition()
+        }
     }
 
     onShowResultsChanged: {
         if (showResults) restoreSearchPosition();
+        if (visible && !pageTransitionActive) {
+            playSearchViewTransition(showResults)
+        }
     }
 }

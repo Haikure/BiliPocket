@@ -14,6 +14,8 @@ public:
 private:
   void handlePopular(const Params &q, Callback cb);
   void handleRanking(const Params &q, Callback cb);
+  void handleWeeklySeriesList(Callback cb);
+  void handleWeeklySeriesOne(const Params &q, Callback cb);
   void handleDynamicFeed(const Params &q, Callback cb);
   void handleSearch(const Params &q, Callback cb);
   void handleHotSearch(const Params &q, Callback cb);

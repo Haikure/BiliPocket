@@ -4,7 +4,7 @@
 // 两个入口：linkifyVideoLinks() 只链接化，emoteRichText() 额外渲染表情。
 // 库内取不到 Theme，linkColor / baseFontSize 需由调用方传入。
 
-var DEFAULT_LINK_COLOR = "#60a5fa"
+var DEFAULT_LINK_COLOR = "#8BB0D6"
 var DEFAULT_BASE_FONT_SIZE = 9
 
 // 正文转义（& < >）。

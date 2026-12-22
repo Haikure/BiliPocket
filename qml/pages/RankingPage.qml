@@ -12,8 +12,15 @@ Rectangle {
 
     property var controller: null
     property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
     property bool initialRankingRequested: false
     property bool rankingModelAttached: false
+    property bool imagesUnlocked: false
+
+    function syncImagesUnlocked() {
+        if (visible && !pageTransitionActive) imagesUnlocked = true
+        else if (!visible) imagesUnlocked = false
+    }
 
     signal backClicked()
     signal homeRequested()
@@ -30,17 +37,17 @@ Rectangle {
     }
 
     function requestInitialRanking() {
-        if (!controller || initialRankingRequested) return
+        if (!controller || initialRankingRequested || pageTransitionActive || !visible) return
         initialRankingRequested = true
         controller.feed.fetchRanking(categoryBar.selectedRid)
         rankingModelAttached = true
     }
 
-    Timer {
-        id: initialRankingTimer
-        interval: 50
-        repeat: false
-        onTriggered: rankingPage.requestInitialRanking()
+    onPageTransitionActiveChanged: {
+        syncImagesUnlocked()
+        if (!pageTransitionActive && visible && !initialRankingRequested) {
+            Qt.callLater(requestInitialRanking)
+        }
     }
 
     Components.TitleBar {
@@ -56,9 +63,9 @@ Rectangle {
     Rectangle {
         id: categoryBar
         width: parent.width
-        height: 24
+        height: 28
         anchors.top: titleBar.bottom
-        color: Theme.bgSecondary
+        color: "transparent"
 
         property int selectedRid: 0
 
@@ -87,12 +94,12 @@ Rectangle {
             }
 
             delegate: Rectangle {
-                width: 42; height: 18
-                radius: Theme.radiusRound
+                width: 42; height: 22
+                radius: 7
                 anchors.verticalCenter: parent.verticalCenter
                 color: categoryBar.selectedRid === rid
-                ? Theme.primary
-                : (catArea.pressed ? Theme.withAlpha(Theme.primary, 0.1) : "transparent")
+                ? Theme.accentTint
+                : (catArea.pressed ? Theme.bgCardHover : "transparent")
 
                 Behavior on color { ColorAnimation { duration: Theme.animNormal } }
 
@@ -100,9 +107,9 @@ Rectangle {
                     anchors.centerIn: parent
                     text: name
                     color: categoryBar.selectedRid === rid
-                    ? Theme.textOnPrimary : Theme.textSecondary
+                    ? Theme.primaryLight : Theme.textSecondary
                     font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSmall
+                    font.pixelSize: 10
                     font.bold: categoryBar.selectedRid === rid
                 }
 
@@ -112,7 +119,6 @@ Rectangle {
                     anchors.margins: -2
                     onClicked: {
                         categoryBar.selectedRid = rid;
-                        initialRankingTimer.stop();
                         initialRankingRequested = true;
                         if (controller) {
                             controller.feed.fetchRanking(rid);
@@ -159,7 +165,7 @@ Rectangle {
             subYOffset: -10
             videoTitle: model.title || ""
             coverUrl: model.pic || ""
-            imageActive: rankingPage.visible
+            imageActive: rankingPage.visible && rankingPage.imagesUnlocked
             preferOffscreenPlaceholder: controller && controller.videoCardOffscreenPlaceholderEnabled
             upName: model.ownerName || ""
             viewCount: model.views || ""
@@ -170,7 +176,7 @@ Rectangle {
         }
 
         Row {
-            visible: initialRankingRequested && rankList.count === 0 && controller && controller.isLoading
+            visible: rankList.count === 0 && (!initialRankingRequested || (controller && controller.isLoading))
             anchors.left: parent.left
             anchors.leftMargin: 2
             anchors.verticalCenter: parent.verticalCenter
@@ -194,9 +200,10 @@ Rectangle {
             anchors.centerIn: parent
             spacing: Theme.spacingSmall
 
-            Text {
-                text: "🏆"
-                font.pixelSize: 18
+            Components.Glyph {
+                width: 20
+                name: "trophy"
+                ink: Theme.primaryLight
                 anchors.horizontalCenter: parent.horizontalCenter
                 opacity: 0.4
             }
@@ -212,14 +219,15 @@ Rectangle {
 
     Components.LoadingIndicator {
         anchors.centerIn: parent
-        running: controller ? controller.isLoading : false
+        running: controller && controller.isLoading && rankList.count > 0
         onCancelRequested: {
             if (controller) controller.cancelAll();
         }
     }
 
     Component.onCompleted: {
-        initialRankingTimer.restart()
+        syncImagesUnlocked()
+        if (visible && !pageTransitionActive) Qt.callLater(requestInitialRanking)
         if (rootRef && rootRef.restoreRankingPageOnShow) {
             restoreContentX(rootRef.rankingPageX)
             rootRef.restoreRankingPageOnShow = false
@@ -227,8 +235,9 @@ Rectangle {
     }
 
     onVisibleChanged: {
+        syncImagesUnlocked()
         if (visible) {
-            if (!initialRankingRequested) initialRankingTimer.restart()
+            if (!initialRankingRequested && !pageTransitionActive) Qt.callLater(requestInitialRanking)
             if (rootRef && rootRef.restoreRankingPageOnShow) {
                 restoreContentX(rootRef.rankingPageX)
                 rootRef.restoreRankingPageOnShow = false

@@ -27,6 +27,7 @@ struct DownloadTask {
   QString output;
   bool paused = false;
   bool runWhilePaused = false;
+  bool deleteOutput = false;
 
   QJsonObject toJson() const;
   static bool fromJson(const QJsonObject &obj, DownloadTask *out);

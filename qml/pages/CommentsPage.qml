@@ -17,20 +17,22 @@ Rectangle {
     readonly property int _hinting: Font.PreferNoHinting
     readonly property bool _textAA: true
     readonly property int _commentBodyFontSize: Theme.fontBody + 2
-    readonly property color _pageTopGlow: "#18283b"
-    readonly property color _pageBottomGlow: "#1a1320"
-    readonly property color _panelFill: "#171b22"
-    readonly property color _panelBorder: "#2a313d"
-    readonly property color _cardFill: "#1b212a"
-    readonly property color _cardFillStrong: "#202734"
-    readonly property color _chipFill: "#222b37"
-    readonly property color _mutedText: "#7f8a9a"
+    readonly property color _pageTopGlow: Theme.bgPrimary
+    readonly property color _pageBottomGlow: Theme.bgPrimary
+    readonly property color _panelFill: Theme.bgSecondary
+    readonly property color _panelBorder: Theme.border
+    readonly property color _cardFill: Theme.bgSecondary
+    readonly property color _cardFillStrong: Theme.bgCardHover
+    readonly property color _chipFill: Theme.accentTint
+    readonly property color _mutedText: Theme.textTertiary
     readonly property int _headerHeight: 30
     readonly property int _metaStripHeight: 22
     readonly property int _commentPictureWidth: 96
     readonly property int _commentPictureHeight: 51
 
     property var controller: null
+    property var rootRef: null
+    readonly property bool pageTransitionActive: rootRef ? rootRef._animating : false
     property string contextBvid: ""
     property var contextOid: 0
     property int contextType: 1
@@ -53,6 +55,12 @@ Rectangle {
     property bool commentLoadingMaskVisible: false
     signal backClicked()
     signal homeRequested()
+    signal upRequested(var mid)
+
+    function openUserProfile(mid) {
+        var m = Number(mid || 0)
+        if (m > 0) commentsPage.upRequested(m)
+    }
 
     function deferCommentImages() {
         commentImageResumeTimer.stop()
@@ -165,7 +173,14 @@ Rectangle {
         }
         if (initialCommentsRequested) return
         showInitialCommentLoadingIfNeeded()
-        initialCommentsTimer.restart()
+        if (!visible || pageTransitionActive) return
+        Qt.callLater(requestInitialComments)
+    }
+
+    onPageTransitionActiveChanged: {
+        if (!pageTransitionActive && visible && !initialCommentsRequested) {
+            Qt.callLater(requestInitialComments)
+        }
     }
 
     function hasReusableCurrentComments() {
@@ -179,7 +194,7 @@ Rectangle {
     function showInitialCommentLoadingIfNeeded() {
         if (!controller || viewMode !== 0 || initialCommentsRequested) return
         if (!hasValidCommentOid(currentCommentOid()) || currentCommentType() <= 0) return
-        if (controller.videoDetailPreloadEnabled || hasReusableCurrentComments()) return
+        if (hasReusableCurrentComments()) return
         showCommentLoadingMask()
     }
 
@@ -193,15 +208,37 @@ Rectangle {
             return
         }
         var cm = controller ? controller.comments.commentModel() : null
-        if ((!initialCommentsRequested && controller && !controller.videoDetailPreloadEnabled) ||
-                (cm && cm.loading && commentList.count === 0)) {
+        if (!initialCommentsRequested || (cm && cm.loading && commentList.count === 0)) {
             showCommentLoadingMask()
         } else {
             hideCommentLoadingMaskSoon()
         }
     }
 
-    onViewModeChanged: updateCommentLoadingMask()
+    property real viewOffsetX: 0
+
+    NumberAnimation {
+        id: viewModeTransition
+        target: commentsPage
+        property: "viewOffsetX"
+        to: 0
+        duration: Theme.animNormal
+        easing.type: Easing.OutCubic
+    }
+
+    function playViewModeTransition(forward) {
+        viewModeTransition.stop()
+        viewOffsetX = forward ? 12 : -12
+        viewModeTransition.from = viewOffsetX
+        viewModeTransition.start()
+    }
+
+    onViewModeChanged: {
+        updateCommentLoadingMask()
+        if (visible && !pageTransitionActive) {
+            playViewModeTransition(viewMode === 1)
+        }
+    }
     onControllerChanged: queueInitialCommentsIfNeeded()
     onContextBvidChanged: {
         if (visible) queueInitialCommentsIfNeeded()
@@ -217,7 +254,7 @@ Rectangle {
     }
 
     function requestInitialComments() {
-        if (!controller || initialCommentsRequested) return
+        if (!controller || initialCommentsRequested || !visible || pageTransitionActive) return
         var oid = currentCommentOid()
         var typ = currentCommentType()
         var key = currentCommentKey()
@@ -235,13 +272,6 @@ Rectangle {
             controller.comments.fetchComments()
         }
         updateCommentLoadingMask()
-    }
-
-    Timer {
-        id: initialCommentsTimer
-        interval: 50
-        repeat: false
-        onTriggered: commentsPage.requestInitialComments()
     }
 
     function openCommentDetail(commentObj) {
@@ -357,6 +387,7 @@ Rectangle {
 
     function requestMoreCommentsIfNeeded() {
         if (!controller || viewMode !== 0) return
+        if (controller.comments && controller.comments.hasMore === false) return
         var cm = controller.comments.commentModel()
         if (!cm || cm.loading || autoLoadingComments || commentLoadMoreCooling || commentList.count <= 0) return
         if (commentList.contentHeight <= commentList.height) return
@@ -405,150 +436,24 @@ Rectangle {
         return (cm && cm.loading) || (rm && rm.loading)
     }
 
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0b1017" }
-            GradientStop { position: 0.55; color: "#0f151d" }
-            GradientStop { position: 1.0; color: "#0c1118" }
-        }
-    }
 
-    Rectangle {
-        width: 110
-        height: 60
-        radius: 30
-        anchors.right: parent.right
-        anchors.rightMargin: -28
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: -18
-        color: Theme.withAlpha(_pageBottomGlow, 0.55)
-    }
 
-    Item {
+
+
+    Components.TitleBar {
         id: headerWrap
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: 28
-        z: 20
-
-        Components.HomeButton {
-            id: homeButton
-            anchors.right: parent.right
-            anchors.rightMargin: 4
-            onClicked: commentsPage.homeRequested()
-        }
-
-        Rectangle {
-            id: backButton
-            width: 20
-            height: 20
-            radius: 10
-            anchors.left: parent.left
-            anchors.leftMargin: 18
-            anchors.top: parent.top
-            anchors.topMargin: 4
-            color: backButtonArea.pressed ? Theme.withAlpha(Theme.primary, 0.26) : Theme.withAlpha(_panelFill, 0.88)
-            border.color: Theme.withAlpha(Theme.primary, backButtonArea.pressed ? 0.32 : 0.16)
-            border.width: 1
-
-            Text {
-                anchors.centerIn: parent
-                text: "‹"
-                color: Theme.primary
-                font.pixelSize: Theme.fontLarge
-                font.bold: true
+        title: viewMode === 1 ? "评论详情" : "评论区"
+        titleSuffix: {
+            if (viewMode === 1) {
+                var n = selectedComment ? Number(selectedComment.rcount || 0) : 0
+                var rm = controller ? controller.comments.commentReplyModel() : null
+                return String(n || (rm && rm.totalCount) || (rm && rm.count) || 0) + " 条回复"
             }
-
-            MouseArea {
-                id: backButtonArea
-                anchors.fill: parent
-                anchors.margins: -8
-                onClicked: commentsPage.internalBack()
-            }
+            var cm = controller ? controller.comments.commentModel() : null
+            return String((cm && cm.totalCount) || 0) + " 条"
         }
-
-        Rectangle {
-            id: titleChip
-            anchors.left: backButton.right
-            anchors.leftMargin: 6
-            anchors.top: parent.top
-            anchors.topMargin: 4
-            height: 20
-            width: titleText.implicitWidth + 12
-            radius: 10
-            color: Theme.withAlpha(_panelFill, 0.9)
-            border.color: Theme.withAlpha(_panelBorder, 0.82)
-            border.width: 1
-
-            Text {
-                id: titleText
-                anchors.centerIn: parent
-                text: viewMode === 1 ? "评论详情" : "评论区"
-                color: Theme.textPrimary
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontMedium
-                font.bold: true
-                renderType: commentsPage._textRenderType
-                font.hintingPreference: commentsPage._hinting
-                antialiasing: commentsPage._textAA
-            }
-        }
-
-        Rectangle {
-            id: headerCountChip
-            anchors.right: homeButton.left
-            anchors.rightMargin: 6
-            anchors.top: parent.top
-            anchors.topMargin: 6
-            width: headerCountText.implicitWidth + 12
-            height: 15
-            radius: 8
-            color: Theme.withAlpha(Theme.primary, 0.14)
-            border.color: Theme.withAlpha(Theme.primary, 0.22)
-            border.width: 1
-
-            Text {
-                id: headerCountText
-                anchors.centerIn: parent
-                text: {
-                    if (viewMode === 1) {
-                        var totalReplies = selectedComment ? Number(selectedComment.rcount || 0) : 0
-                        var rm = controller ? controller.comments.commentReplyModel() : null
-                        var apiTotal = rm && rm.totalCount ? Number(rm.totalCount) : 0
-                        var loaded = rm ? rm.count : 0
-                        // 主评论 rcount > 接口 totalCount > 已加载数
-                        var n = totalReplies > 0 ? totalReplies : (apiTotal > 0 ? apiTotal : loaded)
-                        return n + " 条回复"
-                    }
-                    var cm = controller ? controller.comments.commentModel() : null
-                    var total = cm ? cm.totalCount : 0
-                    return (total > 0 ? total : 0) + " 条评论"
-                }
-                color: Theme.primaryLight
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontTiny
-                font.bold: true
-                renderType: commentsPage._textRenderType
-                font.hintingPreference: commentsPage._hinting
-                antialiasing: commentsPage._textAA
-            }
-        }
-
-        Rectangle {
-            id: metaStrip
-            anchors.top: backButton.bottom
-            anchors.topMargin: Theme.spacingSmall
-            anchors.left: titleChip.left
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            height: 0
-            radius: 11
-            color: "transparent"
-            border.width: 0
-            visible: false
-        }
+        onBackClicked: commentsPage.internalBack()
+        onHomeClicked: commentsPage.homeRequested()
     }
 
     ListView {
@@ -568,6 +473,7 @@ Rectangle {
         displayMarginBeginning: 120
         displayMarginEnd: 240
         visible: viewMode === 0
+        transform: Translate { x: commentsPage.viewOffsetX }
         onMovementStarted: commentsPage.deferCommentImages()
         onFlickStarted: commentsPage.deferCommentImages()
         onFlickEnded: commentsPage.resumeCommentImagesSoon()
@@ -610,38 +516,29 @@ Rectangle {
             }
 
             width: commentList.width
-            height: realContentLoader.item ? realContentLoader.item.height + 7 : 69
+            height: realRow.height + 12
             radius: 12
             color: pinned ? Theme.withAlpha(_cardFillStrong, 0.98) : Theme.withAlpha(_cardFill, 0.98)
             border.color: pinned ? Theme.withAlpha(Theme.primary, 0.34) : Theme.withAlpha(_panelBorder, 0.9)
             border.width: 1
 
-            Loader {
-                id: realContentLoader
+            Item {
+                id: realContent
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.leftMargin: 6
                 anchors.rightMargin: 6
                 anchors.topMargin: 6
-                asynchronous: false
-                active: true
-                sourceComponent: realCommentComponent
-            }
+                height: realRow.height
 
-            Component {
-                id: realCommentComponent
-
-                Item {
-                    width: realContentLoader.width
-                    height: realRow.height
-
-                    Row {
-                        id: realRow
-                        width: parent.width
-                        spacing: 6
+                Row {
+                    id: realRow
+                    width: parent.width
+                    spacing: 6
 
                         Rectangle {
+                            objectName: "commentAvatar_" + index
                             width: 22
                             height: 22
                             radius: 11
@@ -656,6 +553,13 @@ Rectangle {
                                 smooth: true
                                 mipmap: true
                                 opacity: status === Image.Ready ? 1 : 0
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                enabled: Number(model.mid || 0) > 0
+                                onClicked: commentsPage.openUserProfile(model.mid)
                             }
                         }
 
@@ -734,7 +638,7 @@ Rectangle {
                                         id: topTagText
                                         anchors.centerIn: parent
                                         text: "TOP"
-                                        color: "#93c5fd"
+                                        color: Theme.primaryLight
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 7
                                         font.bold: true
@@ -863,39 +767,13 @@ Rectangle {
                                             anchors.centerIn: parent
                                             spacing: 3
 
-                                            Canvas {
-                                                id: commentLikeIcon
-                                                width: 11
-                                                height: 11
+                                            Components.Glyph {
+                                                width: 13; name: "thumbs-up"
+                                                ink: commentDelegate.liked ? Theme.primaryLight : Theme.textTertiary
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                onPaint: {
-                                                    var ctx = getContext("2d")
-                                                    ctx.clearRect(0, 0, width, height)
-                                                    ctx.strokeStyle = commentDelegate.liked ? Theme.primary : Theme.textTertiary
-                                                    ctx.fillStyle = commentDelegate.liked ? Theme.primary : "transparent"
-                                                    ctx.lineWidth = 1.4
-                                                    ctx.lineCap = "round"
-                                                    ctx.lineJoin = "round"
-                                                    ctx.beginPath()
-                                                    ctx.moveTo(2, 5.3)
-                                                    ctx.lineTo(4.2, 5.3)
-                                                    ctx.lineTo(5.6, 2.4)
-                                                    ctx.quadraticCurveTo(6.2, 1.4, 7.0, 2.0)
-                                                    ctx.lineTo(6.6, 5.0)
-                                                    ctx.lineTo(9.4, 5.0)
-                                                    ctx.lineTo(8.4, 9.1)
-                                                    ctx.lineTo(4.0, 9.1)
-                                                    ctx.lineTo(2.0, 8.2)
-                                                    ctx.closePath()
-                                                    if (commentDelegate.liked) ctx.fill()
-                                                    ctx.stroke()
-                                                }
                                             }
 
-                                            Connections {
-                                                target: commentDelegate
-                                                function onLikedChanged() { commentLikeIcon.requestPaint() }
-                                            }
+
 
                                             Text {
                                                 text: commentsPage.compactCount(model.likes || 0)
@@ -925,32 +803,9 @@ Rectangle {
                                             anchors.centerIn: parent
                                             spacing: 3
 
-                                            Canvas {
-                                                width: 11
-                                                height: 11
+                                            Components.Glyph {
+                                                width: 13; name: "messages-square"; ink: Theme.textTertiary
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                onPaint: {
-                                                    var ctx = getContext("2d")
-                                                    ctx.clearRect(0, 0, width, height)
-                                                    ctx.strokeStyle = Theme.textTertiary
-                                                    ctx.lineWidth = 1.3
-                                                    ctx.lineCap = "round"
-                                                    ctx.lineJoin = "round"
-                                                    ctx.beginPath()
-                                                    ctx.moveTo(2.5, 2.0)
-                                                    ctx.lineTo(8.5, 2.0)
-                                                    ctx.quadraticCurveTo(9.8, 2.0, 9.8, 3.3)
-                                                    ctx.lineTo(9.8, 6.7)
-                                                    ctx.quadraticCurveTo(9.8, 8.0, 8.5, 8.0)
-                                                    ctx.lineTo(5.2, 8.0)
-                                                    ctx.lineTo(3.2, 9.7)
-                                                    ctx.lineTo(3.6, 8.0)
-                                                    ctx.lineTo(2.5, 8.0)
-                                                    ctx.quadraticCurveTo(1.2, 8.0, 1.2, 6.7)
-                                                    ctx.lineTo(1.2, 3.3)
-                                                    ctx.quadraticCurveTo(1.2, 2.0, 2.5, 2.0)
-                                                    ctx.stroke()
-                                                }
                                             }
 
                                             Text {
@@ -970,6 +825,7 @@ Rectangle {
                                             onClicked: {
                                                 commentsPage.openCommentDetail({
                                                     rpid: model.rpid || 0,
+                                                    mid: model.mid || 0,
                                                     userName: model.userName || "",
                                                     avatar: model.avatar || "",
                                                     level: model.level || 0,
@@ -991,8 +847,28 @@ Rectangle {
                         }
                     }
                 }
+        }
+        footer: Item {
+            width: commentList.width
+            readonly property var cm: controller && controller.comments ? controller.comments.commentModel() : null
+            readonly property bool loadingMore: !!(cm && cm.loading)
+            readonly property bool guestLimited: !!(controller && !controller.loggedIn
+                                                    && controller.comments && controller.comments.hasMore === false)
+            readonly property bool noMore: !!(controller && controller.comments && controller.comments.hasMore === false)
+            visible: commentList.count > 0 && (loadingMore || noMore)
+            height: visible ? 24 : 0
+
+            Text {
+                anchors.centerIn: parent
+                text: parent.loadingMore
+                      ? "正在加载更多评论..."
+                      : (parent.guestLimited ? "未登录仅展示部分热门评论，登录后查看全部" : "没有更多评论了")
+                color: Theme.textTertiary
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSmall
             }
         }
+
         Column {
             visible: commentsPage.initialCommentsRequested && commentList.count === 0 && controller && !commentsPage.isAnyCommentLoading()
             anchors.centerIn: parent
@@ -1025,6 +901,7 @@ Rectangle {
         anchors.rightMargin: 6
         anchors.bottomMargin: 4
         visible: viewMode === 1
+        transform: Translate { x: commentsPage.viewOffsetX }
 
         ListView {
             id: replyDetailFlick
@@ -1078,6 +955,7 @@ Rectangle {
                         spacing: 6
 
                         Rectangle {
+                            objectName: "replyRootAvatar"
                             width: 24
                             height: 24
                             radius: 12
@@ -1092,6 +970,13 @@ Rectangle {
                                 asynchronous: true
                                 smooth: true
                                 mipmap: true
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                enabled: !!(selectedComment && Number(selectedComment.mid || 0) > 0)
+                                onClicked: commentsPage.openUserProfile(selectedComment ? selectedComment.mid : 0)
                             }
                         }
 
@@ -1132,7 +1017,7 @@ Rectangle {
                                         id: detailTopTagText
                                         anchors.centerIn: parent
                                         text: "TOP"
-                                        color: "#93c5fd"
+                                        color: Theme.primaryLight
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 7
                                         font.bold: true
@@ -1315,6 +1200,7 @@ Rectangle {
                     spacing: 6
 
                     Rectangle {
+                        objectName: "replyItemAvatar_" + index
                         width: 20
                         height: 20
                         radius: 10
@@ -1328,6 +1214,13 @@ Rectangle {
                             asynchronous: true
                             smooth: true
                             mipmap: true
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            enabled: Number(model.mid || 0) > 0
+                            onClicked: commentsPage.openUserProfile(model.mid)
                         }
                     }
 
@@ -1433,7 +1326,7 @@ Rectangle {
                             }
 
                             Components.IconButton {
-                                icon: "👍"
+                                icon: "thumbs-up"
                                 value: commentsPage.compactCount(model.likes || 0)
                                 active: !!model.liked
                                 width: 34
@@ -1448,6 +1341,16 @@ Rectangle {
             footer: Column {
                 width: replyDetailFlick.width
                 spacing: 5
+
+                Components.ListSkeleton {
+                    width: parent.width
+                    height: 130
+                    variant: "comment"
+                    count: 2
+                    visible: controller && controller.comments.commentReplyModel()
+                             && controller.comments.commentReplyModel().count === 0
+                             && commentsPage.isAnyCommentLoading()
+                }
 
                 Text {
                     visible: controller && controller.comments.commentReplyModel() && controller.comments.commentReplyModel().count === 0 && !commentsPage.isAnyCommentLoading()
@@ -1481,32 +1384,44 @@ Rectangle {
     Rectangle {
         id: fullscreenOverlay
         anchors.fill: parent
-        visible: commentsPage.imageFullscreenVisible
+        visible: opacity > 0
+        enabled: commentsPage.imageFullscreenVisible
+        opacity: commentsPage.imageFullscreenVisible ? 1 : 0
         z: 1000
-        color: "#E6000000"
+        color: Theme.withAlpha(Theme.bgPrimary, 0.94)
+        Behavior on opacity {
+            NumberAnimation {
+                duration: commentsPage.imageFullscreenVisible ? 165 : 130
+                easing.type: commentsPage.imageFullscreenVisible ? Easing.OutQuad : Easing.InQuad
+            }
+        }
+        onVisibleChanged: {
+            if (!visible && !commentsPage.imageFullscreenVisible) commentsPage.fullscreenImageUrl = ""
+        }
 
         function close() {
             commentsPage.imageFullscreenVisible = false
-            commentsPage.fullscreenImageUrl = ""
         }
 
-        // 进入时不做任何缩放状态恢复（因为已移除缩放）
-
-        // 背景拦截（不点击关闭，避免误触；需要可改成点击背景关闭）
         MouseArea {
             anchors.fill: parent
             z: 1
-            onClicked: {
-                // noop
-            }
+            onClicked: fullscreenOverlay.close()
         }
 
         // 全屏图片：屏幕只有 320x170，按屏幕尺寸解码即可
         Image {
             id: fullImage
             anchors.fill: parent
-            anchors.margins: 0
+            anchors.margins: 4
             z: 2
+            scale: commentsPage.imageFullscreenVisible ? 1.0 : 0.94
+            Behavior on scale {
+                NumberAnimation {
+                    duration: commentsPage.imageFullscreenVisible ? 190 : 130
+                    easing.type: commentsPage.imageFullscreenVisible ? Easing.OutCubic : Easing.InQuad
+                }
+            }
             source: commentsPage.commentImageSource(commentsPage.fullscreenImageUrl)
             sourceSize: Qt.size(320, 170)
             fillMode: Image.PreserveAspectFit
@@ -1515,53 +1430,41 @@ Rectangle {
             smooth: true
         }
 
-        // 顶部仅保留关闭按钮
         Rectangle {
-            id: topBar
-            anchors.left: parent.left
-            anchors.right: parent.right
             anchors.top: parent.top
-            height: 34
-            color: "transparent"
+            anchors.right: parent.right
+            anchors.topMargin: 6
+            anchors.rightMargin: 8
+            width: 28
+            height: 26
+            radius: 8
             z: 20
+            color: closeArea.pressed
+                   ? Theme.border
+                   : Theme.withAlpha(Theme.bgSecondary, 0.9)
+            border.color: Theme.borderLight
+            border.width: 1
+            scale: closeArea.pressed ? 0.92 : 1.0
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 95 } }
 
-            Row {
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
+            Components.Glyph {
+                anchors.centerIn: parent
+                width: 14
+                name: "x"
+                ink: Theme.textPrimary
+            }
 
-                Rectangle {
-                    width: 38
-                    height: 24
-                    radius: 10
-                    color: closeArea.pressed
-                           ? Theme.withAlpha(Theme.primary, 0.22)
-                           : Theme.withAlpha(Theme.bgTertiary, 0.55)
-                    border.color: Theme.withAlpha(Theme.primary, 0.25)
-                    border.width: 1
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "✕"
-                        color: Theme.textPrimary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontNormal
-                        renderType: commentsPage._textRenderType
-                        font.hintingPreference: commentsPage._hinting
-                        antialiasing: commentsPage._textAA
-                    }
-
-                    MouseArea {
-                        id: closeArea
-                        anchors.fill: parent
-                        onClicked: fullscreenOverlay.close()
-                    }
-                }
+            MouseArea {
+                id: closeArea
+                anchors.fill: parent
+                anchors.margins: -4
+                onClicked: fullscreenOverlay.close()
             }
         }
     }
 
-    // ── 初始加载遮罩：先让下层卡片完成创建，再淡出遮罩 ──
+    // ── 初始加载骨架遮罩：首帧铺好评论卡片骨架，待评论就绪后淡出 ──
     Rectangle {
         visible: opacity > 0
         opacity: commentsPage.commentLoadingMaskVisible ? 1 : 0
@@ -1573,75 +1476,44 @@ Rectangle {
         z: 200
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
-        Row {
-            id: loadingRow
-            anchors.centerIn: parent
-            spacing: 3
+        Components.ListSkeleton {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            anchors.topMargin: 2
+            anchors.bottomMargin: 4
+            variant: "comment"
+            count: 2
+        }
 
-            Repeater {
-                model: 3
-                Item {
-                    width: 6
-                    height: 12
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 6
+            height: 18
+            width: cancelTextItem.implicitWidth + 14
+            radius: 9
+            color: cancelArea.pressed
+                   ? Theme.withAlpha(Theme.bgSecondary, 0.96)
+                   : Theme.withAlpha(Theme.bgSecondary, 0.88)
+            border.color: Theme.border
+            border.width: 1
 
-                    Rectangle {
-                        width: 5
-                        height: 5
-                        radius: 2.5
-                        color: Theme.primary
-                        anchors.centerIn: parent
-
-                        SequentialAnimation on opacity {
-                            running: commentsPage.visible && commentsPage.commentLoadingMaskVisible
-                            loops: Animation.Infinite
-                            PauseAnimation { duration: index * 120 }
-                            NumberAnimation { to: 0.3; duration: 250 }
-                            NumberAnimation { to: 1.0; duration: 250 }
-                        }
-                    }
-                }
+            Text {
+                id: cancelTextItem
+                anchors.centerIn: parent
+                text: "取消"
+                color: Theme.textSecondary
+                font.family: Theme.fontFamily
+                font.pixelSize: 9
             }
 
-            Item {
-                width: childrenRect.width
-                height: 12
-
-                Text {
-                    text: "加载中"
-                    color: Theme.textSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 9
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            Rectangle {
-                height: 16
-                width: cancelTextItem.implicitWidth + 10
-                radius: 8
-                color: cancelArea.pressed
-                       ? Theme.withAlpha(Theme.primary, 0.18)
-                       : Theme.withAlpha(Theme.primary, 0.08)
-                border.color: Theme.withAlpha(Theme.primary, 0.25)
-                border.width: 1
-                anchors.verticalCenter: parent.verticalCenter
-
-                Text {
-                    id: cancelTextItem
-                    anchors.centerIn: parent
-                    text: "取消"
-                    color: Theme.textSecondary
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 8
-                }
-
-                MouseArea {
-                    id: cancelArea
-                    anchors.fill: parent
-                    onClicked: {
-                        if (controller) controller.cancelAll()
-                        commentsPage.hideCommentLoadingMaskSoon()
-                    }
+            MouseArea {
+                id: cancelArea
+                anchors.fill: parent
+                onClicked: {
+                    if (controller) controller.cancelAll()
+                    commentsPage.hideCommentLoadingMaskSoon()
                 }
             }
         }

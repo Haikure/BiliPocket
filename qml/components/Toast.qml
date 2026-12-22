@@ -4,29 +4,32 @@ import ".."
 
 Rectangle {
     id: toast
-    width: Math.min(toastText.implicitWidth + 28, parent ? parent.width - 24 : 200)
+    width: Math.min(toastText.implicitWidth + 24, parent ? parent.width - 24 : 200)
     height: 26
-    radius: Theme.radiusRound
-    color: Theme.withAlpha(Theme.bgTertiary, 0.95)
-    border.color: Theme.withAlpha(Theme.primary, 0.2)
+    radius: 8
+    color: Theme.withAlpha(Theme.bgSecondary, 0.96)
+    border.color: Theme.borderLight
     border.width: 1
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
     anchors.bottom: parent ? parent.bottom : undefined
-    anchors.bottomMargin: 12
+    anchors.bottomMargin: 10
     visible: false
     opacity: 0
-    z: 200
-    scale: 0.85
+    z: 220
+    scale: 0.94
+
+    property real offsetY: 6
+    transform: Translate { y: toast.offsetY }
 
     Text {
         id: toastText
         anchors.centerIn: parent
-        color: Theme.textPrimary
+        color: Theme.bright
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontBody
+        font.pixelSize: Theme.fontNormal
         text: ""
         elide: Text.ElideRight
-        width: parent.width - 20
+        width: parent.width - 18
         horizontalAlignment: Text.AlignHCenter
     }
 
@@ -35,36 +38,41 @@ Rectangle {
 
     function display(message, duration) {
         // 先停掉上一条的淡出动画，否则其 onFinished 会立刻隐藏新 toast
-        hideAnim.stop();
-        toastText.text = message;
-        toast.visible = true;
-        showAnim.restart();
-        hideTimer.interval = duration;
-        hideTimer.restart();
+        hideAnim.stop()
+        toastText.text = message
+        toast.visible = true
+        showAnim.restart()
+        hideTimer.interval = duration
+        hideTimer.restart()
     }
 
     function show(message, duration) {
-        if (!duration) duration = 2000;
+        if (!duration) duration = 2000
         if (toast.visible) {
             // 正在显示：入队等待；队列满则丢弃最旧的一条
-            queue.push({message: message, duration: duration});
-            if (queue.length > 2) queue.shift();
-            return;
+            queue.push({message: message, duration: duration})
+            if (queue.length > 2) queue.shift()
+            return
         }
-        display(message, duration);
+        display(message, duration)
     }
 
     ParallelAnimation {
         id: showAnim
         NumberAnimation {
             target: toast; property: "opacity"
-            from: 0; to: 1; duration: Theme.animNormal
-            easing.type: Easing.OutCubic
+            from: 0; to: 1; duration: 155
+            easing.type: Easing.OutQuad
         }
         NumberAnimation {
             target: toast; property: "scale"
-            from: 0.85; to: 1.0; duration: Theme.animNormal
-            easing.type: Easing.OutBack
+            from: 0.94; to: 1.0; duration: 185
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: toast; property: "offsetY"
+            from: 6; to: 0; duration: 185
+            easing.type: Easing.OutCubic
         }
     }
 
@@ -77,13 +85,18 @@ Rectangle {
         id: hideAnim
         NumberAnimation {
             target: toast; property: "opacity"
-            from: 1; to: 0; duration: Theme.animSlow
-            easing.type: Easing.InCubic
+            from: 1; to: 0; duration: 145
+            easing.type: Easing.InQuad
         }
         NumberAnimation {
             target: toast; property: "scale"
-            from: 1.0; to: 0.85; duration: Theme.animSlow
-            easing.type: Easing.InCubic
+            from: 1.0; to: 0.95; duration: 145
+            easing.type: Easing.InQuad
+        }
+        NumberAnimation {
+            target: toast; property: "offsetY"
+            from: 0; to: 4; duration: 145
+            easing.type: Easing.InQuad
         }
         onFinished: {
             toast.visible = false
