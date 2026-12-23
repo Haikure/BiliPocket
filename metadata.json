@@ -1,9 +1,9 @@
 {
     "id": "com.bilipocket.player",
     "name": "笔里哔哩",
-    "version": "1.7.7",
+    "version": "2.0.0",
     "author": "BiliPocket",
-    "description": "为 320x170 触摸屏设计的哔哩哔哩客户端",
+    "description": "为有道词典笔 2/3 代触摸屏设计的哔哩哔哩客户端",
     "icon": "file://userdisk/PenMods/plugins/bili_plugin/icon.png",
     "main_qml": "qml/main.qml",
     "main_so": "libbili_plugin.so"
