@@ -4,9 +4,9 @@ import "." as Components
 
 Rectangle {
     id: btn
-    width: 36
-    height: Theme.touchMinSize
-    radius: 13
+    width: Theme.px(36)
+    height: Theme.py(28)
+    radius: height / 2
     color: btnArea.pressed
            ? Theme.withAlpha(Theme.primary, 0.18)
            : (active ? Theme.withAlpha(Theme.primary, 0.1) : "transparent")
@@ -26,10 +26,10 @@ Rectangle {
 
     Row {
         anchors.centerIn: parent
-        spacing: 3
+        spacing: Theme.px(3)
 
         Components.Glyph {
-            width: 14
+            width: Theme.px(14)
             name: btn.icon
             ink: btn.active ? Theme.primaryLight : Theme.textTertiary
             anchors.verticalCenter: parent.verticalCenter
@@ -48,7 +48,7 @@ Rectangle {
     MouseArea {
         id: btnArea
         anchors.fill: parent
-        anchors.margins: -2
+        anchors.margins: -Theme.px(2)
         onClicked: btn.clicked()
     }
 }

@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: watchLaterPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -208,12 +208,12 @@ Rectangle {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.margins: Theme.spacingSmall
-        anchors.leftMargin: Theme.spacingSmall + 2
+        anchors.leftMargin: Theme.spacingSmall + Theme.px(2)
         spacing: Theme.spacingMedium
         Repeater {
-            model: 3
+            model: Theme.horizontalSkeletonCount
             Components.VideoCardCompact {
-                height: Math.max(80, watchLaterPage.height - titleBar.height - Theme.spacingSmall * 2)
+                height: Math.max(Theme.py(80), watchLaterPage.height - titleBar.height - Theme.spacingSmall * 2)
                 placeholder: true
             }
         }

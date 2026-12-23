@@ -19,7 +19,7 @@ Item {
 
     signal cancelRequested()
 
-    width: 152
+    width: Theme.px(152)
     implicitHeight: content.implicitHeight
     height: implicitHeight
     visible: opacity > 0
@@ -59,15 +59,15 @@ Item {
     Column {
         id: content
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 5
+        spacing: Theme.py(5)
 
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 6
+            spacing: Theme.px(6)
 
             Glyph {
                 objectName: "loadingSpinner"
-                width: 18
+                width: Theme.px(18)
                 name: "loader-circle"
                 ink: indicator.accentColor
                 spinning: indicator.visible && indicator.opacity > 0
@@ -75,12 +75,12 @@ Item {
 
             Text {
                 objectName: "loadingMessage"
-                height: 18
+                height: Theme.px(18)
                 text: indicator.displayedMessage + (indicator.progressAvailable ? " " + indicator.percentage + "%" : "")
                 textFormat: Text.PlainText
                 color: "#f4f6f8"
                 font.family: indicator.fontFamily
-                font.pixelSize: 12
+                font.pixelSize: Theme.sp(12)
                 verticalAlignment: Text.AlignVCenter
                 style: Text.Outline
                 styleColor: "#c0000000"
@@ -89,9 +89,9 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 120
-            height: 3
-            radius: 1.5
+            width: Theme.px(120)
+            height: Math.max(3, Theme.py(3))
+            radius: height / 2
             color: "#70000000"
             visible: indicator.progressAvailable
 
@@ -110,15 +110,15 @@ Item {
             visible: text.length > 0
             color: "#e6eaf0"
             font.family: indicator.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontMedium
             style: Text.Outline
             styleColor: "#c0000000"
         }
 
         Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 56
-            height: 24
+            width: Theme.px(56)
+            height: Theme.py(24)
             visible: indicator.cancelEnabled
 
             Text {
@@ -126,7 +126,7 @@ Item {
                 text: "取消"
                 color: cancelArea.pressed ? indicator.accentColor : "#e6eaf0"
                 font.family: indicator.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Theme.fontMedium
                 style: Text.Outline
                 styleColor: "#c0000000"
             }

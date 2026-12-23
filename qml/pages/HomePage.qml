@@ -6,8 +6,8 @@ import ".."
 
 Rectangle {
     id: homePage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -128,13 +128,19 @@ Rectangle {
 
     }
 
+    Connections {
+        target: Theme
+        function onWideChanged() {
+            if (Theme.wide) homePage.moreMenuVisible = false
+        }
+    }
+
     Rectangle {
         id: tabBar
-        width: 320
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 32
+        height: Theme.py(32)
         color: Theme.bgSecondary
         z: 40
 
@@ -145,40 +151,69 @@ Rectangle {
         }
 
         Components.Action {
-            x: 4; y: 2; width: 28; height: 28
+            id: homeExitBtn
+            x: Theme.px(4)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.px(28)
+            height: Math.max(Theme.py(24), parent.height - Theme.py(4))
             objectName: "homeExit"
             flat: true
             icon: "chevron-left"
+            iconSize: Theme.py(18)
             onClicked: { homePage.moreMenuVisible = false; homePage.backButtonClicked() }
             Accessible.name: "退出插件"
         }
         Row {
             id: tabRow
-            x: 38; y: 2
-            width: Math.max(0, parent.width - x - 4)
-            spacing: 2
-            readonly property real tabWidth: Math.max(0, (width - spacing * 3) / 4)
+            anchors.left: homeExitBtn.right
+            anchors.leftMargin: Theme.px(6)
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.px(4)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.px(2)
+            readonly property int tabCount: Theme.wide ? 6 : 4
+            readonly property real tabWidth: Math.max(0, (width - spacing * (tabCount - 1)) / tabCount)
+            readonly property int tabHeight: Math.max(Theme.py(24), tabBar.height - Theme.py(4))
             Components.Action {
-                width: tabRow.tabWidth; height: 28
-                label: "推荐"; icon: "home"; iconSize: 14; flat: true
+                width: tabRow.tabWidth; height: tabRow.tabHeight
+                label: "推荐"; icon: "home"; iconSize: Theme.py(14); flat: true
                 selected: 0 === (homePage.moreMenuVisible ? 4 : homePage.tabIndex)
                 onClicked: homePage.switchTab(0)
             }
             Components.Action {
-                width: tabRow.tabWidth; height: 28
-                label: "搜索"; icon: "search"; iconSize: 14; flat: true
+                visible: Theme.wide
+                width: visible ? tabRow.tabWidth : 0; height: tabRow.tabHeight
+                label: "排行"; icon: "trophy"; iconSize: Theme.py(14); flat: true
+                onClicked: homePage.switchTab(1)
+            }
+            Components.Action {
+                visible: Theme.wide
+                width: visible ? tabRow.tabWidth : 0; height: tabRow.tabHeight
+                label: "每周必看"; icon: "flame"; iconSize: Theme.py(14); flat: true
+                onClicked: { homePage.moreMenuVisible = false; homePage.weeklyRequested() }
+            }
+            Components.Action {
+                visible: Theme.wide
+                width: visible ? tabRow.tabWidth : 0; height: tabRow.tabHeight
+                label: "动态"; icon: "activity"; iconSize: Theme.py(14); flat: true
+                onClicked: { homePage.moreMenuVisible = false; homePage.dynamicRequested() }
+            }
+            Components.Action {
+                width: tabRow.tabWidth; height: tabRow.tabHeight
+                label: "搜索"; icon: "search"; iconSize: Theme.py(14); flat: true
                 selected: 2 === (homePage.moreMenuVisible ? 4 : homePage.tabIndex)
                 onClicked: homePage.switchTab(2)
             }
             Components.Action {
-                width: tabRow.tabWidth; height: 28
-                label: "我的"; icon: "user-round"; iconSize: 14; flat: true
+                width: tabRow.tabWidth; height: tabRow.tabHeight
+                label: "我的"; icon: "user-round"; iconSize: Theme.py(14); flat: true
                 selected: 3 === (homePage.moreMenuVisible ? 4 : homePage.tabIndex)
                 onClicked: homePage.switchTab(3)
             }
             Components.Action {
-                width: tabRow.tabWidth; height: 28
-                label: "更多"; icon: "more-horizontal"; iconSize: 14; flat: true
+                visible: !Theme.wide
+                width: visible ? tabRow.tabWidth : 0; height: tabRow.tabHeight
+                label: "更多"; icon: "more-horizontal"; iconSize: Theme.py(14); flat: true
                 selected: 4 === (homePage.moreMenuVisible ? 4 : homePage.tabIndex)
                 onClicked: homePage.switchTab(4)
             }
@@ -196,11 +231,11 @@ Rectangle {
         Components.LoadMoreListView {
             id: popularList
             anchors.fill: parent
-            anchors.leftMargin: 8; anchors.rightMargin: 8
-            anchors.topMargin: 5
-            anchors.bottomMargin: 5
+            anchors.leftMargin: Theme.spacingMedium; anchors.rightMargin: Theme.spacingMedium
+            anchors.topMargin: Theme.py(5)
+            anchors.bottomMargin: Theme.py(5)
             model: controller && homePage.popularModelAttached ? controller.feed.popularModel() : null
-            spacing: 6
+            spacing: Theme.spacingNormal
             loading: controller ? controller.isLoading : false
 
             delegate: Components.VideoCardCompact {
@@ -220,9 +255,9 @@ Rectangle {
 
             Row {
                 visible: homePage.skeletonVisible
-                spacing: 6
+                spacing: Theme.spacingNormal
                 Repeater {
-                    model: 3
+                    model: Theme.horizontalSkeletonCount
                     Components.VideoCardCompact { height: popularList.height; placeholder: true }
                 }
             }
@@ -249,10 +284,10 @@ Rectangle {
     }
     Rectangle {
         id: moreMenu
-        anchors.right: parent.right; anchors.rightMargin: 4
-        anchors.bottom: tabBar.top; anchors.bottomMargin: 4
-        width: 116; height: 104
-        radius: 10
+        anchors.right: parent.right; anchors.rightMargin: Theme.px(4)
+        anchors.bottom: tabBar.top; anchors.bottomMargin: Theme.py(4)
+        width: Theme.px(116); height: Theme.py(104)
+        radius: Theme.px(10)
         color: Theme.bgSecondary
         border.color: Theme.borderLight
         z: 30
@@ -262,26 +297,26 @@ Rectangle {
         scale: homePage.moreMenuVisible ? 1 : 0.94
         transformOrigin: Item.BottomRight
         transform: Translate {
-            y: homePage.moreMenuVisible ? 0 : 4
+            y: homePage.moreMenuVisible ? 0 : Theme.py(4)
             Behavior on y { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
         }
         Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutQuad } }
         Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         Column {
-            anchors.fill: parent; anchors.margins: 4
-            spacing: 2
+            anchors.fill: parent; anchors.margins: Theme.px(4)
+            spacing: Theme.py(2)
             Components.Action {
-                width: parent.width; height: 30
+                width: parent.width; height: Theme.py(30)
                 flat: true; icon: "activity"; label: "关注动态"
                 onClicked: { homePage.moreMenuVisible = false; homePage.dynamicRequested() }
             }
             Components.Action {
-                width: parent.width; height: 30
+                width: parent.width; height: Theme.py(30)
                 flat: true; icon: "flame"; label: "每周必看"
                 onClicked: { homePage.moreMenuVisible = false; homePage.weeklyRequested() }
             }
             Components.Action {
-                width: parent.width; height: 30
+                width: parent.width; height: Theme.py(30)
                 flat: true; icon: "trophy"; label: "排行榜"
                 onClicked: { homePage.moreMenuVisible = false; homePage.rankingRequested() }
             }

@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: settingsPage
-    width: 320
-    height: 142
+    width: Theme.screenW
+    height: Math.max(0, Theme.screenH - Theme.titleBarHeight)
     anchors.fill: parent
     color: Theme.bgPrimary
 
@@ -28,10 +28,13 @@ Rectangle {
         anchors.fill: parent
         visible: viewMode === 4
         Grid {
-            anchors.fill: parent
-            anchors.margins: 6
+            anchors.centerIn: parent
+            width: Theme.wide ? Math.min(parent.width - Theme.px(24), 720) : Math.max(0, parent.width - 12)
+            height: Math.max(0, parent.height - Theme.py(12))
             columns: 2
-            spacing: 6
+            spacing: Theme.px(6)
+            readonly property real cardW: Math.max(0, (width - spacing) / 2)
+            readonly property real cardH: Math.max(0, (height - spacing) / 2)
             Repeater {
                 model: [
                     { title: "偏好设置", icon: "sliders-horizontal", hint: "播放与界面习惯", action: "preference" },
@@ -40,27 +43,47 @@ Rectangle {
                     { title: "刷新后端", icon: "refresh-cw", hint: "重新连接服务", action: "restart" }
                 ]
                 Rectangle {
-                    width: Math.max(0, (settingsView.width - 18) / 2)
-                    height: Math.max(0, (settingsView.height - 18) / 2)
-                    radius: 9
+                    width: parent.cardW
+                    height: parent.cardH
+                    radius: Theme.px(9)
                     color: entry.pressed ? Theme.bgCardHover : Theme.bgSecondary
                     border.color: Theme.border
                     scale: entry.pressed ? 0.97 : 1
                     Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                    Components.Glyph { x: 10; y: 9; width: 18; name: modelData.icon; ink: Theme.primaryLight }
-                    Text {
-                        x: 35; y: 10; width: parent.width - 42
-                        text: modelData.title
-                        font.family: Theme.fontFamily; font.pixelSize: 11
-                        color: Theme.textPrimary
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        x: 10; y: 34; width: parent.width - 20
-                        text: modelData.hint
-                        font.family: Theme.fontFamily; font.pixelSize: 9
-                        color: Theme.textTertiary
-                        elide: Text.ElideRight
+                    Column {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: Theme.px(10)
+                        anchors.rightMargin: Theme.px(10)
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.py(6)
+                        Row {
+                            width: parent.width
+                            spacing: Theme.px(7)
+                            Components.Glyph {
+                                width: Theme.px(18)
+                                name: modelData.icon
+                                ink: Theme.primaryLight
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                width: Math.max(0, parent.width - Theme.px(25))
+                                text: modelData.title
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontMedium
+                                color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            text: modelData.hint
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontBody
+                            color: Theme.textTertiary
+                            elide: Text.ElideRight
+                        }
                     }
                     MouseArea {
                         id: entry
@@ -80,8 +103,12 @@ Rectangle {
     Loader {
         id: cdnSettingsLoader
         objectName: "cdnSettingsLoader"
-        anchors.fill: parent
-        anchors.margins: Theme.spacingSmall
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: Theme.spacingSmall
+        anchors.bottomMargin: Theme.spacingSmall
+        width: Theme.wide ? Math.min(parent.width - Theme.px(24), 680) : Math.max(0, parent.width - Theme.spacingSmall * 2)
         property bool initialized: false
         asynchronous: true
         active: initialized || (settingsPage.visible && settingsPage.viewMode === 8)
@@ -96,8 +123,7 @@ Rectangle {
     }
 
     Components.ListSkeleton {
-        anchors.fill: parent
-        anchors.margins: Theme.spacingSmall
+        anchors.fill: cdnSettingsLoader
         variant: "settingsList"
         count: 3
         visible: settingsPage.visible && settingsPage.viewMode === 8 && cdnSettingsLoader.status !== Loader.Ready
@@ -110,19 +136,25 @@ Rectangle {
         visible: viewMode === 6
 
         Flickable {
-            anchors.fill: parent
-            anchors.margins: Theme.spacingSmall
-            contentHeight: preferenceSettingsColumn.height
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: Theme.spacingSmall
+            anchors.bottomMargin: Theme.spacingSmall
+            width: Theme.wide ? Math.min(parent.width - Theme.px(24), 760) : Math.max(0, parent.width - Theme.spacingSmall * 2)
+            contentHeight: preferenceSettingsGrid.height
             clip: true
             boundsBehavior: Flickable.DragOverBounds
 
-            Column {
-                id: preferenceSettingsColumn
+            Grid {
+                id: preferenceSettingsGrid
                 width: parent.width
+                columns: Theme.wide ? 2 : 1
                 spacing: Theme.spacingSmall
+                readonly property real itemW: columns > 1 ? Math.max(0, (width - spacing) / 2) : width
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "离屏占位"
                     description: "滑出屏幕后显示简洁占位，减少资源占用"
                     checked: controller ? controller.videoCardOffscreenPlaceholderEnabled : undefined
@@ -130,7 +162,7 @@ Rectangle {
                 }
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "启用预加载"
                     description: "详情预热评论/字幕/推荐，UP页预取视频"
                     checked: controller ? controller.videoDetailPreloadEnabled : undefined
@@ -138,7 +170,7 @@ Rectangle {
                 }
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "默认字幕"
                     description: "打开视频时自动选中第一个中文字幕"
                     checked: controller ? controller.defaultSubtitleEnabled : undefined
@@ -146,7 +178,7 @@ Rectangle {
                 }
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "使用嵌入播放器"
                     description: "在应用内播放，支持暂停和拖动进度"
                     checked: controller ? controller.useEmbeddedPlayer : false
@@ -154,7 +186,7 @@ Rectangle {
                 }
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "优先使用MP4流"
                     description: "优先使用MP4流，不可用时回退DASH双流"
                     checked: controller ? controller.preferMp4Stream : undefined
@@ -171,21 +203,27 @@ Rectangle {
         visible: viewMode === 5
 
         Flickable {
-            anchors.fill: parent
-            anchors.margins: Theme.spacingSmall
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: Theme.spacingSmall
+            anchors.bottomMargin: Theme.spacingSmall
+            width: Theme.wide ? Math.min(parent.width - Theme.px(24), 760) : Math.max(0, parent.width - Theme.spacingSmall * 2)
             contentHeight: subtitleSettingsColumn.height
             clip: true
             boundsBehavior: Flickable.DragOverBounds
 
-            Column {
+            Grid {
                 id: subtitleSettingsColumn
                 width: parent.width
+                columns: Theme.wide ? 2 : 1
                 spacing: Theme.spacingSmall
+                readonly property real itemW: columns > 1 ? Math.max(0, (width - spacing) / 2) : width
 
                 function round1(v) { return Math.round(v * 10) / 10 }
 
                 Components.StepperRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "字体大小"
                     valueText: controller ? String(controller.subtitleFontSize) : "0"
                     onDecreased: { if (controller) controller.playback.setSubtitleFontSize(controller.subtitleFontSize - 1) }
@@ -193,28 +231,37 @@ Rectangle {
                 }
 
                 Components.StepperRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "字重"
-                    valueWidth: 40
+                    valueWidth: Theme.px(40)
                     valueText: controller ? String(controller.subtitleWeight) : "700"
                     onDecreased: { if (controller) controller.playback.setSubtitleWeight(controller.subtitleWeight - 100) }
                     onIncreased: { if (controller) controller.playback.setSubtitleWeight(controller.subtitleWeight + 100) }
                 }
 
                 Rectangle {
-                    width: parent.width
-                    height: 36
-                    radius: Theme.radiusMedium
+                    width: parent.itemW
+                    height: Theme.py(36)
+                    radius: Theme.px(9)
                     color: Theme.bgSecondary
-                    border.color: Theme.withAlpha(Theme.primary, 0.12)
+                    border.color: Theme.border
                     border.width: 1
 
                     Row {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 6
+                        anchors.leftMargin: Theme.px(10)
+                        anchors.rightMargin: Theme.px(6)
+                        spacing: Theme.px(6)
 
-                        Text { text: "字幕颜色"; color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: 11; width: 64; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            text: "字幕颜色"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontMedium
+                            width: Math.max(Theme.px(56), parent.width - Theme.px(38) * 4 - Theme.px(6) * 4)
+                            elide: Text.ElideRight
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
 
                         Repeater {
                             model: [
@@ -225,9 +272,9 @@ Rectangle {
                             ]
 
                             Rectangle {
-                                width: 38
-                                height: 24
-                                radius: 6
+                                width: Theme.px(38)
+                                height: Theme.py(24)
+                                radius: Theme.px(6)
                                 color: controller && controller.subtitleColorPreset === modelData.key
                                        ? Theme.withAlpha(Theme.primary, 0.25)
                                        : Theme.bgTertiary
@@ -239,12 +286,12 @@ Rectangle {
 
                                 Row {
                                     anchors.centerIn: parent
-                                    spacing: 3
+                                    spacing: Theme.px(3)
 
                                     Rectangle {
-                                        width: 9
-                                        height: 9
-                                        radius: 4
+                                        width: Theme.px(9)
+                                        height: Theme.px(9)
+                                        radius: height / 2
                                         color: modelData.color
                                         border.width: modelData.key === "white" ? 1 : 0
                                         border.color: Theme.withAlpha(Theme.textPrimary, 0.4)
@@ -255,7 +302,7 @@ Rectangle {
                                         text: modelData.label
                                         color: Theme.textPrimary
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 9
+                                        font.pixelSize: Theme.fontBody
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
@@ -270,30 +317,30 @@ Rectangle {
                 }
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "描边"
                     checked: controller ? controller.subtitleOutlineEnabled : undefined
                     onToggled: { if (controller) controller.playback.setSubtitleOutlineEnabled(value) }
                 }
 
                 Components.ToggleRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "灰底背景"
                     checked: controller ? controller.subtitleBackgroundEnabled : undefined
                     onToggled: { if (controller) controller.playback.setSubtitleBackgroundEnabled(value) }
                 }
 
                 Components.StepperRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "背景不透明"
-                    valueWidth: 40
+                    valueWidth: Theme.px(40)
                     valueText: controller ? Math.round(controller.subtitleBackgroundOpacity * 100) + "%" : "50%"
                     onDecreased: { if (controller) controller.playback.setSubtitleBackgroundOpacity((Math.round(controller.subtitleBackgroundOpacity * 10) - 1) / 10) }
                     onIncreased: { if (controller) controller.playback.setSubtitleBackgroundOpacity((Math.round(controller.subtitleBackgroundOpacity * 10) + 1) / 10) }
                 }
 
                 Components.StepperRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "描边粗细"
                     valueText: controller ? String(controller.subtitleOutlineWidth) : "1"
                     onDecreased: { if (controller) controller.playback.setSubtitleOutlineWidth(controller.subtitleOutlineWidth - 1) }
@@ -301,7 +348,7 @@ Rectangle {
                 }
 
                 Components.StepperRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "底边距离"
                     valueText: controller ? String(controller.subtitleMarginV) : "0"
                     onDecreased: { if (controller) controller.playback.setSubtitleMarginV(controller.subtitleMarginV - 1) }
@@ -309,9 +356,9 @@ Rectangle {
                 }
 
                 Components.StepperRow {
-                    width: parent.width
+                    width: parent.itemW
                     label: "字间距"
-                    valueWidth: 40
+                    valueWidth: Theme.px(40)
                     valueText: controller ? subtitleSettingsColumn.round1(controller.subtitleSpacing).toFixed(1) : "0.0"
                     onDecreased: { if (controller) controller.playback.setSubtitleSpacing(subtitleSettingsColumn.round1(controller.subtitleSpacing - 0.1)) }
                     onIncreased: { if (controller) controller.playback.setSubtitleSpacing(subtitleSettingsColumn.round1(controller.subtitleSpacing + 0.1)) }

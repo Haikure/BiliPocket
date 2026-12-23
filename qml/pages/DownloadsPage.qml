@@ -4,12 +4,13 @@ import ".."
 
 Item {
     id: page
-    width: 320
-    height: 142
+    width: Theme.screenW
+    height: Math.max(0, Theme.screenH - Theme.titleBarHeight)
     property var queue: null
     property bool deleteWithFilesConfirmVisible: false
     property string pendingDeleteTaskId: ""
     property string pendingDeleteTaskTitle: ""
+    readonly property int contentMarginX: Theme.wide ? Math.max(Theme.px(16), Math.round((width - Math.min(width - Theme.px(24), 720)) / 2)) : 8
     signal playRequested(var mediaTask)
     clip: true
     Component.onCompleted: {
@@ -20,41 +21,41 @@ Item {
     Component.onDestruction: if (queue) queue.setViewVisible(page, false)
     Item {
         id: toolbar
-        anchors.top: parent.top; anchors.topMargin: 2
-        anchors.left: parent.left; anchors.leftMargin: 8
-        anchors.right: parent.right; anchors.rightMargin: 8
-        height: 28
+        anchors.top: parent.top; anchors.topMargin: Theme.py(2)
+        anchors.left: parent.left; anchors.leftMargin: page.contentMarginX
+        anchors.right: parent.right; anchors.rightMargin: page.contentMarginX
+        height: Theme.py(28)
         Text {
             anchors.left: parent.left
             anchors.right: actionRow.left
-            anchors.rightMargin: 4
+            anchors.rightMargin: Theme.px(4)
             height: parent.height
             verticalAlignment: Text.AlignVCenter
             text: queue && queue.error ? queue.error : queue ? (queue.paused ? "已暂停 · " : "缓存 · ") + queue.count + " 项" : "缓存"
             elide: Text.ElideRight
-            color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: 10
+            color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontNormal
         }
         Row {
             id: actionRow
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
+            spacing: Theme.px(4)
             Components.Action {
-                width: 52; height: 28; iconSize: 12; textSize: 10
+                width: Theme.px(52); height: Theme.py(28); iconSize: Theme.px(12); textSize: Theme.fontNormal
                 label: "开始"; icon: "play"
                 enabled: !!page.queue
                 Accessible.name: "全部开始"
                 onClicked: if (page.queue) page.queue.startAll()
             }
             Components.Action {
-                width: 52; height: 28; iconSize: 12; textSize: 10
+                width: Theme.px(52); height: Theme.py(28); iconSize: Theme.px(12); textSize: Theme.fontNormal
                 label: "暂停"; icon: "pause"
                 enabled: !!page.queue
                 Accessible.name: "全部暂停"
                 onClicked: if (page.queue) page.queue.pauseAll()
             }
             Components.Action {
-                width: 52; height: 28; iconSize: 12; textSize: 10
+                width: Theme.px(52); height: Theme.py(28); iconSize: Theme.px(12); textSize: Theme.fontNormal
                 label: "清理"; icon: "trash-2"
                 enabled: !!page.queue && page.queue.completedCount > 0
                 Accessible.name: "清理已完成记录"
@@ -64,13 +65,13 @@ Item {
     }
     ListView {
         id: list
-        anchors.top: toolbar.bottom; anchors.topMargin: 5
-        anchors.bottom: parent.bottom; anchors.bottomMargin: 4
+        anchors.top: toolbar.bottom; anchors.topMargin: Theme.py(5)
+        anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.py(4)
         anchors.left: parent.left; anchors.right: parent.right
-        anchors.leftMargin: 8; anchors.rightMargin: 8
-        spacing: 5; clip: true; boundsBehavior: Flickable.StopAtBounds
+        anchors.leftMargin: page.contentMarginX; anchors.rightMargin: page.contentMarginX
+        spacing: Theme.py(5); clip: true; boundsBehavior: Flickable.StopAtBounds
         model: page.queue
-        cacheBuffer: 60
+        cacheBuffer: Theme.py(60)
         delegate: Components.DownloadRow {
             width: list.width
             task: model.task
@@ -88,13 +89,13 @@ Item {
         Column {
             anchors.centerIn: parent
             visible: list.count===0
-            spacing: 5
-            Components.Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 22; name: "inbox"; ink: Theme.textTertiary }
+            spacing: Theme.py(5)
+            Components.Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: Theme.px(22); name: "inbox"; ink: Theme.textTertiary }
             Text {
-                width: page.width - 24
+                width: Math.min(page.width - Theme.px(24), Theme.px(260))
                 text: page.queue && page.queue.error ? page.queue.error : "暂无缓存\n在视频详情页点击下载"
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-                color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: 10
+                color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontNormal
                 lineHeight: 1.4
             }
         }

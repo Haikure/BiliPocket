@@ -1,8 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
 import FFmpegPlayer 1.0 as FFmpegPlayer
-import "qrc:/qml/commons"
-import "qrc:/qml/audiopages"
 import "." as Components
 import ".."
 
@@ -21,7 +19,9 @@ Rectangle {
     property url coverSource: ""
     property bool showCover: true
     property real seekPreviewPosition: 0
-    property real uiScale: Math.max(0.5, Math.min(width / 320, height / 170))
+    property real uiScale: Math.max(0.5, Math.min(width / Theme.designW, height / Theme.designH))
+    readonly property real uiVerticalScale: width > height * (Theme.designW / Theme.designH) * 1.25
+                                            ? uiScale * 0.9 : uiScale
     property bool zoomMode: false
     property real zoomLevel: 0
     property real panX: 0
@@ -44,7 +44,7 @@ Rectangle {
     property bool osdVisible: true
     property bool hideOsdAfterPlaybackStarts: false
     readonly property bool controlPressed: gestureArea.pressed || seekMouseArea.pressed || resetZoomButton.pressed ||
-            zoomInButton.pressed || zoomOutButton.pressed || closeButton.backButtonItem.backButtonMouseAreaItem.pressed ||
+            zoomInButton.pressed || zoomOutButton.pressed || closeButton.pressed ||
             backwardButton.pressed || playButton.pressed || forwardButton.pressed || subtitleButton.pressed || speedButton.pressed
 
     readonly property bool playing: player.playbackState === FFmpegPlayer.VideoPlayer.PlayingState
@@ -543,16 +543,15 @@ Rectangle {
     Text {
         id: gestureIndicator
         objectName: "gestureIndicator"
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.leftMargin: 12
-        anchors.topMargin: 6
-        // 点击切换和长按加速共用倍率提示。
+        x: closeButton.x + closeButton.width + Math.round(8 * app.uiScale)
+        y: closeButton.y + Math.round((closeButton.height - height) / 2)
+        // 点击切换和长按加速共用倍率提示；置于返回按钮右侧，避免控制层显示时遮挡返回图标。
         visible: player.boosted || playbackRateHintTimer.running
         text: Number(player.playbackRate).toString() + "×"
         z: 4
         color: "white"
-        font.pixelSize: Math.max(12, Math.min(16, 14 * app.uiScale))
+        font.family: Theme.fontFamily
+        font.pixelSize: Math.max(12, Math.round(14 * app.uiScale))
         style: Text.Outline
         styleColor: "#aa000000"
     }
@@ -560,20 +559,22 @@ Rectangle {
     Rectangle {
         id: seekPreviewPill
         anchors.top: parent.top
-        anchors.topMargin: 8
+        anchors.topMargin: Math.round(8 * app.uiVerticalScale)
         anchors.horizontalCenter: parent.horizontalCenter
         visible: app.swipeSeeking
-        width: seekPreviewText.implicitWidth + 18
-        height: 24
-        radius: 12
-        color: YColors.black
+        width: seekPreviewText.implicitWidth + Math.round(18 * app.uiScale)
+        height: Math.round(24 * app.uiVerticalScale)
+        radius: height / 2
+        color: "black"
         opacity: 0.75
         z: 4
 
-        YText {
+        Text {
             id: seekPreviewText
             anchors.centerIn: parent
-            font.pixelSize: 14
+            color: "white"
+            font.family: Theme.fontFamily
+            font.pixelSize: Math.round(14 * app.uiScale)
             text: app.formatTime(app.seekPreviewPosition) + " / " + app.formatTime(player.duration)
         }
     }
@@ -591,28 +592,29 @@ Rectangle {
         }
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: controls.top
-        anchors.bottomMargin: player.boosted ? 38 : 10
-        width: Math.min(parent.width - 80, errorText.implicitWidth + 18)
-        height: Math.max(24, errorText.implicitHeight + 8)
+        anchors.bottomMargin: Math.round((player.boosted ? 38 : 10) * app.uiVerticalScale)
+        width: Math.min(parent.width - Math.round(80 * app.uiScale), errorText.implicitWidth + Math.round(18 * app.uiScale))
+        height: Math.max(Math.round(24 * app.uiVerticalScale), errorText.implicitHeight + Math.round(8 * app.uiVerticalScale))
         visible: message.length > 0
         z: 4
-        radius: 12
-        color: YColors.grayNormal
+        radius: Math.round(12 * app.uiScale)
+        color: "#333333"
         opacity: 0.85
 
-        YText {
+        Text {
             id: errorText
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 9
-            anchors.rightMargin: 9
+            anchors.leftMargin: Math.round(9 * app.uiScale)
+            anchors.rightMargin: Math.round(9 * app.uiScale)
             anchors.verticalCenter: parent.verticalCenter
             text: errorLabel.message
             textFormat: Text.PlainText
-            color: YColors.white
+            color: "white"
+            font.family: Theme.fontFamily
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: 13
+            font.pixelSize: Math.round(13 * app.uiScale)
         }
     }
 
@@ -620,9 +622,9 @@ Rectangle {
         id: zoomControls
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.rightMargin: 16
-        anchors.topMargin: 10
-        spacing: 8
+        anchors.rightMargin: Math.round(16 * app.uiScale)
+        anchors.topMargin: Math.round(10 * app.uiVerticalScale)
+        spacing: Math.round(8 * app.uiVerticalScale)
         z: 3
         opacity: app.osdVisible ? 1 : 0
         enabled: app.osdVisible
@@ -631,12 +633,12 @@ Rectangle {
         PlayerButton {
             id: resetZoomButton
             objectName: "resetZoomButton"
-            width: 28
-            height: 28
+            width: Math.round(28 * app.uiScale)
+            height: Math.round(28 * app.uiScale)
             onClicked: app.resetZoom()
-            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: 17; name: "rotate-ccw"; ink: Theme.textOnPrimary } }
+            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: Math.round(17 * app.uiScale); name: "rotate-ccw"; ink: Theme.textOnPrimary } }
             background: Rectangle {
-                radius: 5
+                radius: Math.round(5 * app.uiScale)
                 color: resetZoomButton.pressed ? "#dc263548" : "#a6101620"
             }
         }
@@ -644,12 +646,12 @@ Rectangle {
         PlayerButton {
             id: zoomInButton
             objectName: "zoomInButton"
-            width: 28
-            height: 28
+            width: Math.round(28 * app.uiScale)
+            height: Math.round(28 * app.uiScale)
             onClicked: app.zoomIn()
-            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: 17; name: "plus"; ink: Theme.textOnPrimary } }
+            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: Math.round(17 * app.uiScale); name: "plus"; ink: Theme.textOnPrimary } }
             background: Rectangle {
-                radius: 5
+                radius: Math.round(5 * app.uiScale)
                 color: zoomInButton.pressed ? "#dc263548" : "#a6101620"
             }
         }
@@ -658,12 +660,12 @@ Rectangle {
             id: zoomOutButton
             objectName: "zoomOutButton"
             visible: app.zoomMode && app.zoomLevel > 0
-            width: 28
-            height: 28
+            width: Math.round(28 * app.uiScale)
+            height: Math.round(28 * app.uiScale)
             onClicked: app.zoomOut()
-            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: 17; name: "minus"; ink: Theme.textOnPrimary } }
+            contentItem: Item { Components.Glyph { anchors.centerIn: parent; width: Math.round(17 * app.uiScale); name: "minus"; ink: Theme.textOnPrimary } }
             background: Rectangle {
-                radius: 5
+                radius: Math.round(5 * app.uiScale)
                 color: zoomOutButton.pressed ? "#dc263548" : "#a6101620"
             }
         }
@@ -678,10 +680,27 @@ Rectangle {
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: 250 } }
 
-        YVerticalTitleBar {
+        PlayerButton {
             id: closeButton
             objectName: "closeButton"
-            onCallBack: { app.stopAndReport(); app.closeRequested() }
+            x: Math.round(10 * app.uiScale)
+            y: Math.round(10 * app.uiVerticalScale)
+            width: Math.round(28 * app.uiScale)
+            height: Math.round(28 * app.uiScale)
+            Accessible.name: "返回"
+            onClicked: { app.stopAndReport(); app.closeRequested() }
+            contentItem: Item {
+                Components.Glyph {
+                    anchors.centerIn: parent
+                    width: Math.round(17 * app.uiScale)
+                    name: "chevron-left"
+                    ink: Theme.textOnPrimary
+                }
+            }
+            background: Rectangle {
+                radius: Math.round(5 * app.uiScale)
+                color: closeButton.pressed ? "#dc263548" : "#a6101620"
+            }
         }
     }
 
@@ -691,7 +710,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: app.height < 250 ? 92 : 108
+        height: Math.round(92 * app.uiVerticalScale)
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#00151c26" }
             GradientStop { position: 0.35; color: "#80151c26" }
@@ -706,22 +725,23 @@ Rectangle {
         Column {
             id: controlContent
             anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
-            anchors.topMargin: 6
-            anchors.bottomMargin: 6
-            spacing: 3
+            anchors.leftMargin: Math.round(16 * app.uiScale)
+            anchors.rightMargin: Math.round(16 * app.uiScale)
+            anchors.topMargin: Math.round(6 * app.uiVerticalScale)
+            anchors.bottomMargin: Math.round(6 * app.uiVerticalScale)
+            spacing: Math.round(3 * app.uiVerticalScale)
 
             Item {
                 id: titleRow
                 width: parent.width
-                height: app.height < 250 ? 18 : 22
+                height: Math.round(18 * app.uiVerticalScale)
 
-                YText {
+                Text {
                     anchors.fill: parent
                     text: app.resolvedTitle()
                     color: "#f4f6f8"
-                    font.pixelSize: Math.max(12, Math.min(16, parent.height * 0.65))
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Math.max(12, Math.round(12 * app.uiScale))
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -730,16 +750,16 @@ Rectangle {
             Item {
                 id: seekRow
                 width: parent.width
-                height: 20
+                height: Math.round(20 * app.uiVerticalScale)
 
                 Text {
                     id: elapsedLabel
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 42
+                    width: Math.max(Math.round(42 * app.uiScale), Math.ceil(implicitWidth))
                     text: app.formatTime(app.displayedPosition)
                     color: "#e6eaf0"
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * app.uiScale)
                     font.family: "monospace"
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -748,8 +768,8 @@ Rectangle {
                     id: seekTrack
                     anchors.left: elapsedLabel.right
                     anchors.right: remainingLabel.left
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
+                    anchors.leftMargin: Math.round(12 * app.uiScale)
+                    anchors.rightMargin: Math.round(12 * app.uiScale)
                     anchors.verticalCenter: parent.verticalCenter
                     height: parent.height
 
@@ -757,8 +777,8 @@ Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        height: 3
-                        radius: 2
+                        height: Math.max(3, Math.round(3 * app.uiVerticalScale))
+                        radius: height / 2
                         color: "#70dbe4ee"
                     }
 
@@ -775,8 +795,8 @@ Rectangle {
                                 ? Math.max(startFraction, Math.min(1, app.bufferedPosition / player.duration)) : startFraction
                         x: parent.width * startFraction
                         width: app.sessionActive ? parent.width * (endFraction - startFraction) : 0
-                        height: 3
-                        radius: 2
+                        height: Math.max(3, Math.round(3 * app.uiVerticalScale))
+                        radius: height / 2
                         color: "#c0dbe4ee"
                     }
 
@@ -786,15 +806,15 @@ Rectangle {
                         width: app.displayedDuration > 0
                                ? parent.width * Math.max(0, Math.min(1, app.displayedPosition / app.displayedDuration))
                                : 0
-                        height: 3
-                        radius: 2
+                        height: Math.max(3, Math.round(3 * app.uiVerticalScale))
+                        radius: height / 2
                         color: "#39a9ff"
                     }
 
                     Rectangle {
-                        width: 8
-                        height: 8
-                        radius: 4
+                        width: Math.round(8 * app.uiScale)
+                        height: width
+                        radius: width / 2
                         y: (parent.height - height) / 2
                         x: {
                             var fraction = app.displayedDuration > 0
@@ -823,10 +843,10 @@ Rectangle {
                     id: remainingLabel
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 42
+                    width: Math.max(Math.round(42 * app.uiScale), Math.ceil(implicitWidth))
                     text: app.formatTime(app.displayedDuration)
                     color: "#e6eaf0"
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * app.uiScale)
                     font.family: "monospace"
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
@@ -840,16 +860,16 @@ Rectangle {
 
                 Row {
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: Math.round(8 * app.uiScale)
 
                     PlayerButton {
                         id: backwardButton
-                        width: app.height < 250 ? 36 : 44
-                        height: app.height < 250 ? 32 : 40
+                        width: Math.round(36 * app.uiScale)
+                        height: Math.round(32 * app.uiVerticalScale)
                         onClicked: player.seekBackward(10)
-                        contentItem: PlayerTransportIcon { direction: -1 }
+                        contentItem: PlayerTransportIcon { direction: -1; iconSize: Math.round(20 * app.uiScale) }
                         background: Rectangle {
-                            radius: 5
+                            radius: Math.round(5 * app.uiScale)
                             color: backwardButton.pressed ? "#dc263548" : "transparent"
                         }
                     }
@@ -857,8 +877,8 @@ Rectangle {
                     PlayerButton {
                         id: playButton
                         objectName: "playButton"
-                        width: app.height < 250 ? 36 : 44
-                        height: app.height < 250 ? 32 : 40
+                        width: Math.round(36 * app.uiScale)
+                        height: Math.round(32 * app.uiVerticalScale)
                         onClicked: {
                             if (!app.sessionActive && !app.preparingPlayback) {
                                 app.setOsdVisible(false)
@@ -872,21 +892,22 @@ Rectangle {
                         }
                         contentItem: PlayerTransportIcon {
                             playing: app.playing
+                            iconSize: Math.round(20 * app.uiScale)
                         }
                         background: Rectangle {
-                            radius: 5
+                            radius: Math.round(5 * app.uiScale)
                             color: playButton.pressed ? "#dc263548" : "transparent"
                         }
                     }
 
                     PlayerButton {
                         id: forwardButton
-                        width: app.height < 250 ? 36 : 44
-                        height: app.height < 250 ? 32 : 40
+                        width: Math.round(36 * app.uiScale)
+                        height: Math.round(32 * app.uiVerticalScale)
                         onClicked: player.seekForward(10)
-                        contentItem: PlayerTransportIcon { direction: 1 }
+                        contentItem: PlayerTransportIcon { direction: 1; iconSize: Math.round(20 * app.uiScale) }
                         background: Rectangle {
-                            radius: 5
+                            radius: Math.round(5 * app.uiScale)
                             color: forwardButton.pressed ? "#dc263548" : "transparent"
                         }
                     }
@@ -897,8 +918,8 @@ Rectangle {
                     objectName: "subtitleButton"
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    width: app.height < 250 ? 36 : 44
-                    height: app.height < 250 ? 32 : 40
+                    width: Math.round(36 * app.uiScale)
+                    height: Math.round(32 * app.uiVerticalScale)
                     checked: app.hasSubtitle && app.subtitlesEnabled
                     enabled: app.hasSubtitle
                     opacity: enabled ? 1 : 0.4
@@ -910,13 +931,13 @@ Rectangle {
                     contentItem: Item {
                         Components.Glyph {
                             anchors.centerIn: parent
-                            width: 20
+                            width: Math.round(20 * app.uiScale)
                             name: "captions"
                             ink: Theme.textOnPrimary
                         }
                     }
                     background: Rectangle {
-                        radius: 5
+                        radius: Math.round(5 * app.uiScale)
                         color: subtitleButton.pressed ? "#dc263548" : subtitleButton.checked ? "#8039a9ff" : "transparent"
                     }
                 }
@@ -926,8 +947,8 @@ Rectangle {
                     objectName: "speedButton"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: app.height < 250 ? 36 : 44
-                    height: app.height < 250 ? 32 : 40
+                    width: Math.round(36 * app.uiScale)
+                    height: Math.round(32 * app.uiVerticalScale)
                     checked: player.playbackRate !== 1.0
                     Accessible.name: "切换倍速，当前 " + Number(player.playbackRate).toString() + " 倍"
                     onClicked: {
@@ -946,13 +967,13 @@ Rectangle {
                     contentItem: Item {
                         Components.Glyph {
                             anchors.centerIn: parent
-                            width: 20
+                            width: Math.round(20 * app.uiScale)
                             name: "gauge"
                             ink: Theme.textOnPrimary
                         }
                     }
                     background: Rectangle {
-                        radius: 5
+                        radius: Math.round(5 * app.uiScale)
                         color: speedButton.pressed ? "#dc263548" : speedButton.checked ? "#8039a9ff" : "transparent"
                     }
                 }

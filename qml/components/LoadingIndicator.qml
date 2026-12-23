@@ -3,8 +3,8 @@ import ".."
 
 Item {
     id: loadingRoot
-    width: parent ? parent.width : 190
-    height: contentColumn.implicitHeight + 20
+    width: parent ? parent.width : Theme.px(190)
+    height: contentColumn.implicitHeight + Theme.py(20)
     visible: opacity > 0
     enabled: running
     opacity: running ? 1 : 0
@@ -21,19 +21,19 @@ Item {
 
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(parent.width - 16, 180)
+        width: Math.min(parent.width - Theme.px(16), Theme.px(180))
         height: parent.height
-        radius: 10
+        radius: Theme.px(10)
         color: Theme.withAlpha(Theme.bgSecondary, 0.96)
         border.color: Theme.borderLight
     }
     Column {
         id: contentColumn
         anchors.centerIn: parent
-        spacing: 6
+        spacing: Theme.py(6)
         Glyph {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 22; name: "loader-circle"; ink: Theme.primaryLight
+            width: Theme.px(22); name: "loader-circle"; ink: Theme.primaryLight
             spinning: loadingRoot.visible
         }
         Text {
@@ -41,13 +41,13 @@ Item {
             text: loadingRoot.message
             color: Theme.textSecondary
             font.family: Theme.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: Theme.fontNormal
         }
         Action {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: loadingRoot.cancelEnabled
             label: loadingRoot.cancelText
-            height: 22; textSize: 9; flat: true
+            height: Theme.py(22); textSize: Theme.fontBody; flat: true
             onClicked: loadingRoot.cancelRequested()
         }
     }

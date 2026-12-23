@@ -15,24 +15,24 @@ PopupSheet {
 
     showHeader: false
     showClose: false
-    cardWidth: 212
-    contentPadding: 11
+    cardWidth: Theme.wide ? 360 : Theme.px(212)
+    contentPadding: Theme.py(11)
     cardBorderColor: danger ? Theme.withAlpha(Theme.error, 0.38) : Theme.borderLight
 
     Column {
         width: parent.width
-        spacing: 9
+        spacing: Theme.py(9)
 
         Row {
             width: parent.width
-            spacing: 7
+            spacing: Theme.px(7)
 
             Rectangle {
                 id: iconBadge
                 visible: dialog.icon.length > 0 || dialog.danger
-                width: 24
-                height: 24
-                radius: 7
+                width: Theme.py(24)
+                height: Theme.py(24)
+                radius: Theme.px(7)
                 color: dialog.danger ? Theme.withAlpha(Theme.error, 0.14) : Theme.accentTint
                 border.color: dialog.danger ? Theme.withAlpha(Theme.error, 0.3) : Theme.accentLine
                 border.width: 1
@@ -40,16 +40,16 @@ PopupSheet {
 
                 Glyph {
                     anchors.centerIn: parent
-                    width: 14
+                    width: Theme.py(14)
                     name: dialog.icon.length > 0 ? dialog.icon : "alert-triangle"
                     ink: dialog.danger ? Theme.error : Theme.primaryLight
                 }
             }
 
             Column {
-                width: Math.max(0, parent.width - (iconBadge.visible ? iconBadge.width + 7 : 0))
+                width: Math.max(0, parent.width - (iconBadge.visible ? iconBadge.width + Theme.px(7) : 0))
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
+                spacing: Theme.py(3)
 
                 Text {
                     width: parent.width
@@ -81,13 +81,13 @@ PopupSheet {
 
         Row {
             width: parent.width
-            spacing: 6
+            spacing: Theme.px(6)
 
             Action {
                 objectName: "confirmDialogCancel"
-                width: (parent.width - 6) / 2
-                height: 26
-                textSize: 10
+                width: (parent.width - parent.spacing) / 2
+                height: Theme.py(26)
+                textSize: Theme.fontNormal
                 label: dialog.cancelText
                 ink: Theme.textSecondary
                 color: pressed ? Theme.border : Theme.bgTertiary
@@ -101,10 +101,10 @@ PopupSheet {
 
             Action {
                 objectName: "confirmDialogConfirm"
-                width: (parent.width - 6) / 2
-                height: 26
-                textSize: 10
-                iconSize: 12
+                width: (parent.width - parent.spacing) / 2
+                height: Theme.py(26)
+                textSize: Theme.fontNormal
+                iconSize: Theme.px(12)
                 icon: dialog.confirmIcon
                 label: dialog.confirmText
                 primary: !dialog.danger

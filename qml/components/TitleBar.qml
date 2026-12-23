@@ -5,7 +5,7 @@ import "." as Components
 
 Rectangle {
     id: titleBar
-    width: parent ? parent.width : 320
+    width: parent ? parent.width : Theme.screenW
     height: Theme.titleBarHeight
     color: "transparent"
     z: 10
@@ -15,8 +15,8 @@ Rectangle {
     property bool showBack: true
     property bool showSearch: false
     property bool showHome: true
-    property int titleSideReserve: showBack ? 42 : 12
-    property int titleRightReserve: (showSearch ? 36 : 0) + (showHome ? 36 : 4)
+    property int titleSideReserve: showBack ? Theme.px(42) : Theme.px(12)
+    property int titleRightReserve: (showSearch ? Theme.px(36) : 0) + (showHome ? Theme.px(36) : Theme.px(4))
 
     signal backClicked()
     signal searchClicked()
@@ -25,11 +25,11 @@ Rectangle {
     Rectangle {
         id: backCore
         visible: titleBar.showBack
-        x: 4
-        y: 1
-        width: 30
-        height: 26
-        radius: 13
+        x: Theme.px(4)
+        anchors.verticalCenter: parent.verticalCenter
+        width: Theme.px(30)
+        height: Math.max(Theme.py(24), titleBar.height - 2)
+        radius: height / 2
         color: backArea.pressed ? Theme.withAlpha(Theme.primary, 0.22) : Theme.bgSecondary
         border.color: backArea.pressed ? Theme.primary : Theme.border
         border.width: 1
@@ -39,7 +39,7 @@ Rectangle {
 
         Components.Glyph {
             anchors.centerIn: parent
-            width: 16
+            width: Theme.py(16)
             name: "chevron-left"
             ink: Theme.primaryLight
         }
@@ -47,7 +47,7 @@ Rectangle {
         MouseArea {
             id: backArea
             anchors.fill: parent
-            anchors.margins: -5
+            anchors.margins: -Theme.px(5)
             onClicked: titleBar.backClicked()
         }
     }
@@ -57,9 +57,9 @@ Rectangle {
         property int maxWidth: Math.max(0, titleBar.width - titleBar.titleSideReserve - titleBar.titleRightReserve)
         anchors.verticalCenter: parent.verticalCenter
         x: titleBar.titleSideReserve + (maxWidth - width) / 2
-        width: Math.min(maxWidth, titleText.implicitWidth + (suffixText.visible ? 4 + suffixText.implicitWidth : 0))
+        width: Math.min(maxWidth, titleText.implicitWidth + (suffixText.visible ? Theme.px(4) + suffixText.implicitWidth : 0))
         height: parent.height
-        spacing: suffixText.visible ? 4 : 0
+        spacing: suffixText.visible ? Theme.px(4) : 0
 
         Text {
             id: titleText
@@ -89,11 +89,11 @@ Rectangle {
         id: searchCore
         visible: titleBar.showSearch
         anchors.right: homeCore.left
-        anchors.rightMargin: titleBar.showHome ? 2 : 0
-        y: 1
-        width: 30
-        height: 26
-        radius: 13
+        anchors.rightMargin: titleBar.showHome ? Theme.px(2) : 0
+        anchors.verticalCenter: parent.verticalCenter
+        width: Theme.px(30)
+        height: Math.max(Theme.py(24), titleBar.height - 2)
+        radius: height / 2
         color: searchArea.pressed ? Theme.withAlpha(Theme.primary, 0.22) : Theme.bgSecondary
         border.color: searchArea.pressed ? Theme.primary : Theme.border
         border.width: 1
@@ -103,7 +103,7 @@ Rectangle {
 
         Components.Glyph {
             anchors.centerIn: parent
-            width: 15
+            width: Theme.py(15)
             name: "search"
             ink: Theme.primaryLight
         }
@@ -111,7 +111,7 @@ Rectangle {
         MouseArea {
             id: searchArea
             anchors.fill: parent
-            anchors.margins: -5
+            anchors.margins: -Theme.px(5)
             onClicked: titleBar.searchClicked()
         }
     }
@@ -121,17 +121,17 @@ Rectangle {
         id: homeCore
         visible: false
         anchors.right: parent.right
-        anchors.rightMargin: 4
-        y: 1
-        width: titleBar.showHome ? 30 : 0
-        height: 26
+        anchors.rightMargin: Theme.px(4)
+        anchors.verticalCenter: parent.verticalCenter
+        width: titleBar.showHome ? Theme.px(30) : 0
+        height: Math.max(Theme.py(24), titleBar.height - 2)
     }
 
     Components.HomeButton {
         id: homeButton
         visible: titleBar.showHome
         anchors.right: parent.right
-        anchors.rightMargin: 4
+        anchors.rightMargin: Theme.px(4)
         anchors.verticalCenter: parent.verticalCenter
         height: titleBar.height
         onClicked: titleBar.homeClicked()

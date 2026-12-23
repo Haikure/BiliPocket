@@ -20,22 +20,22 @@ Item {
         visible: skeleton.variant === "settingsGrid"
         anchors.fill: parent
         columns: 2
-        spacing: 6
+        spacing: Theme.px(6)
 
         Repeater {
             model: skeleton.visible && skeleton.variant === "settingsGrid" ? skeleton.count : 0
 
             Rectangle {
-                width: Math.max(0, (skeleton.width - 6) / 2)
-                height: Math.max(0, (skeleton.height - 6) / 2)
-                radius: 9
+                width: Math.max(0, (skeleton.width - Theme.px(6)) / 2)
+                height: Math.max(0, (skeleton.height - Theme.px(6)) / 2)
+                radius: Theme.px(9)
                 color: Theme.bgSecondary
                 border.width: 1
                 border.color: Theme.border
 
-                Rectangle { x: 10; y: 9; width: 18; height: 18; radius: 5; color: Theme.accentTint }
-                Rectangle { x: 35; y: 13; width: Math.max(36, (parent.width - 48) * 0.68); height: 9; radius: 4.5; color: skeleton.barStrong }
-                Rectangle { x: 10; y: 36; width: Math.max(48, (parent.width - 20) * 0.72); height: 7; radius: 3.5; color: skeleton.barSoft }
+                Rectangle { x: Theme.px(10); y: Theme.py(9); width: Theme.px(18); height: Theme.px(18); radius: Theme.px(5); color: Theme.accentTint }
+                Rectangle { x: Theme.px(35); y: Theme.py(13); width: Math.max(Theme.px(36), (parent.width - Theme.px(48)) * 0.68); height: Theme.py(9); radius: height / 2; color: skeleton.barStrong }
+                Rectangle { x: Theme.px(10); y: Theme.py(36); width: Math.max(Theme.px(48), (parent.width - Theme.px(20)) * 0.72); height: Theme.py(7); radius: height / 2; color: skeleton.barSoft }
             }
         }
     }
@@ -45,20 +45,20 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        spacing: 6
+        spacing: Theme.py(6)
 
         Item {
             width: parent.width
-            height: 28
+            height: Theme.py(28)
 
-            Rectangle { x: 0; anchors.verticalCenter: parent.verticalCenter; width: 68; height: 9; radius: 4.5; color: skeleton.barNormal }
+            Rectangle { x: 0; anchors.verticalCenter: parent.verticalCenter; width: Theme.px(68); height: Theme.py(9); radius: height / 2; color: skeleton.barNormal }
             Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+                spacing: Theme.px(4)
                 Repeater {
                     model: 3
-                    Rectangle { width: 52; height: 26; radius: 8; color: Theme.bgSecondary; border.width: 1; border.color: Theme.border }
+                    Rectangle { width: Theme.px(52); height: Theme.py(26); radius: Theme.px(8); color: Theme.bgSecondary; border.width: 1; border.color: Theme.border }
                 }
             }
         }
@@ -68,16 +68,16 @@ Item {
 
             Rectangle {
                 width: parent.width
-                height: 46
-                radius: 9
+                height: Theme.py(46)
+                radius: Theme.px(9)
                 color: Theme.bgSecondary
                 border.width: 1
                 border.color: Theme.border
 
-                Rectangle { x: 8; y: 9; width: Math.max(60, (parent.width - 68) * 0.74); height: 9; radius: 4.5; color: skeleton.barStrong }
-                Rectangle { x: 8; y: 24; width: Math.max(44, (parent.width - 68) * 0.44); height: 7; radius: 3.5; color: skeleton.barSoft }
-                Rectangle { x: 8; y: 36; width: Math.max(50, parent.width - 64); height: 3; radius: 1.5; color: Theme.bgTertiary }
-                Rectangle { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; radius: 8; color: Theme.bgTertiary }
+                Rectangle { x: Theme.px(8); y: Theme.py(9); width: Math.max(Theme.px(60), (parent.width - Theme.px(68)) * 0.74); height: Theme.py(9); radius: height / 2; color: skeleton.barStrong }
+                Rectangle { x: Theme.px(8); y: Theme.py(24); width: Math.max(Theme.px(44), (parent.width - Theme.px(68)) * 0.44); height: Theme.py(7); radius: height / 2; color: skeleton.barSoft }
+                Rectangle { x: Theme.px(8); y: Theme.py(36); width: Math.max(Theme.px(50), parent.width - Theme.px(64)); height: Theme.py(3); radius: height / 2; color: Theme.bgTertiary }
+                Rectangle { anchors.right: parent.right; anchors.rightMargin: Theme.px(8); anchors.verticalCenter: parent.verticalCenter; width: Theme.py(26); height: Theme.py(26); radius: Theme.px(8); color: Theme.bgTertiary }
             }
         }
     }
@@ -87,7 +87,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        spacing: skeleton.variant === "hotSearch" ? 2 : 5
+        spacing: skeleton.variant === "hotSearch" ? Theme.py(2) : Theme.py(5)
 
         Repeater {
             model: skeleton.visible && skeleton.variant !== "settingsGrid" && skeleton.variant !== "downloads" ? skeleton.count : 0
@@ -107,42 +107,42 @@ Item {
     Component {
         id: feedCardComp
         Rectangle {
-            width: parent ? parent.width : 304
-            height: 76
-            radius: 9
+            width: parent ? parent.width : Theme.px(304)
+            height: Theme.py(76)
+            radius: Theme.px(9)
             color: Theme.bgCard
             border.width: 1
             border.color: Theme.border
 
             // 头部：头像圆点 + 作者 + 时间
-            Rectangle { x: 6; y: 6; width: 14; height: 14; radius: 7; color: Theme.bgTertiary }
-            Rectangle { x: 24; y: 9; width: Math.min(86, parent.width * 0.30); height: 8; radius: 4; color: skeleton.barStrong }
-            Rectangle { anchors.right: parent.right; anchors.rightMargin: 6; y: 10; width: 42; height: 6; radius: 3; color: skeleton.barSoft }
+            Rectangle { x: Theme.px(6); y: Theme.py(6); width: Theme.py(14); height: Theme.py(14); radius: height / 2; color: Theme.bgTertiary }
+            Rectangle { x: Theme.px(24); y: Theme.py(9); width: Math.min(Theme.px(86), parent.width * 0.30); height: Theme.py(8); radius: height / 2; color: skeleton.barStrong }
+            Rectangle { anchors.right: parent.right; anchors.rightMargin: Theme.px(6); y: Theme.py(10); width: Theme.px(42); height: Theme.py(6); radius: height / 2; color: skeleton.barSoft }
 
             // 右侧媒体占位框
             Rectangle {
                 id: mediaPlaceholder
-                anchors.right: parent.right; anchors.rightMargin: 6
-                y: 24; width: 64; height: 38; radius: Theme.radiusSmall
+                anchors.right: parent.right; anchors.rightMargin: Theme.px(6)
+                y: Theme.py(24); width: Theme.px(64); height: Theme.py(38); radius: Theme.radiusSmall
                 color: Theme.bgTertiary
             }
 
             // 左侧正文两行 + 底部互动条
             Rectangle {
-                x: 6; y: 26
-                width: Math.max(40, mediaPlaceholder.x - 16)
-                height: 8; radius: 4; color: skeleton.barNormal
+                x: Theme.px(6); y: Theme.py(26)
+                width: Math.max(Theme.px(40), mediaPlaceholder.x - Theme.px(16))
+                height: Theme.py(8); radius: height / 2; color: skeleton.barNormal
             }
             Rectangle {
-                x: 6; y: 39
-                width: Math.max(30, (mediaPlaceholder.x - 16) * 0.72)
-                height: 8; radius: 4; color: skeleton.barSoft
+                x: Theme.px(6); y: Theme.py(39)
+                width: Math.max(Theme.px(30), (mediaPlaceholder.x - Theme.px(16)) * 0.72)
+                height: Theme.py(8); radius: height / 2; color: skeleton.barSoft
             }
             Row {
-                x: 6; y: 58; spacing: 10
-                Rectangle { width: 22; height: 6; radius: 3; color: skeleton.barSoft }
-                Rectangle { width: 22; height: 6; radius: 3; color: skeleton.barSoft }
-                Rectangle { width: 22; height: 6; radius: 3; color: skeleton.barSoft }
+                x: Theme.px(6); y: Theme.py(58); spacing: Theme.px(10)
+                Rectangle { width: Theme.px(22); height: Theme.py(6); radius: height / 2; color: skeleton.barSoft }
+                Rectangle { width: Theme.px(22); height: Theme.py(6); radius: height / 2; color: skeleton.barSoft }
+                Rectangle { width: Theme.px(22); height: Theme.py(6); radius: height / 2; color: skeleton.barSoft }
             }
         }
     }
@@ -150,21 +150,21 @@ Item {
     Component {
         id: commentCardComp
         Rectangle {
-            width: parent ? parent.width : 308
-            height: 62
-            radius: 8
+            width: parent ? parent.width : Theme.px(308)
+            height: Theme.py(62)
+            radius: Theme.px(8)
             color: Theme.bgCard
             border.width: 1
             border.color: Theme.border
 
-            Rectangle { x: 8; y: 8; width: 20; height: 20; radius: 10; color: Theme.bgTertiary }
-            Rectangle { x: 34; y: 10; width: Math.min(72, parent.width * 0.28); height: 7; radius: 3.5; color: skeleton.barStrong }
-            Rectangle { x: 34; y: 22; width: Math.max(60, parent.width - 46); height: 7; radius: 3.5; color: skeleton.barNormal }
-            Rectangle { x: 34; y: 34; width: Math.max(40, (parent.width - 46) * 0.68); height: 7; radius: 3.5; color: skeleton.barSoft }
+            Rectangle { x: Theme.px(8); y: Theme.py(8); width: Theme.py(20); height: Theme.py(20); radius: height / 2; color: Theme.bgTertiary }
+            Rectangle { x: Theme.px(34); y: Theme.py(10); width: Math.min(Theme.px(72), parent.width * 0.28); height: Theme.py(7); radius: height / 2; color: skeleton.barStrong }
+            Rectangle { x: Theme.px(34); y: Theme.py(22); width: Math.max(Theme.px(60), parent.width - Theme.px(46)); height: Theme.py(7); radius: height / 2; color: skeleton.barNormal }
+            Rectangle { x: Theme.px(34); y: Theme.py(34); width: Math.max(Theme.px(40), (parent.width - Theme.px(46)) * 0.68); height: Theme.py(7); radius: height / 2; color: skeleton.barSoft }
             Row {
-                x: 34; y: 48; spacing: 10
-                Rectangle { width: 28; height: 6; radius: 3; color: skeleton.barSoft }
-                Rectangle { width: 36; height: 6; radius: 3; color: skeleton.barSoft }
+                x: Theme.px(34); y: Theme.py(48); spacing: Theme.px(10)
+                Rectangle { width: Theme.px(28); height: Theme.py(6); radius: height / 2; color: skeleton.barSoft }
+                Rectangle { width: Theme.px(36); height: Theme.py(6); radius: height / 2; color: skeleton.barSoft }
             }
         }
     }
@@ -172,35 +172,35 @@ Item {
     Component {
         id: folderRowComp
         Rectangle {
-            width: parent ? parent.width : 312
-            height: 54
+            width: parent ? parent.width : Theme.px(312)
+            height: Theme.py(54)
             radius: Theme.radiusMedium
             color: Theme.bgSecondary
             border.width: 1
             border.color: Theme.withAlpha(Theme.primary, 0.12)
 
-            Rectangle { x: 6; y: 7; width: 72; height: 40; radius: Theme.radiusSmall; color: Theme.bgTertiary }
-            Rectangle { x: 86; y: 14; width: Math.max(50, (parent.width - 102) * 0.72); height: 9; radius: 4.5; color: skeleton.barStrong }
-            Rectangle { x: 86; y: 30; width: Math.max(36, (parent.width - 102) * 0.38); height: 7; radius: 3.5; color: skeleton.barSoft }
+            Rectangle { x: Theme.px(6); y: Theme.py(7); width: Theme.px(72); height: parent.height - Theme.py(14); radius: Theme.radiusSmall; color: Theme.bgTertiary }
+            Rectangle { x: Theme.px(86); y: Theme.py(14); width: Math.max(Theme.px(50), (parent.width - Theme.px(102)) * 0.72); height: Theme.py(9); radius: height / 2; color: skeleton.barStrong }
+            Rectangle { x: Theme.px(86); y: Theme.py(30); width: Math.max(Theme.px(36), (parent.width - Theme.px(102)) * 0.38); height: Theme.py(7); radius: height / 2; color: skeleton.barSoft }
         }
     }
 
     Component {
         id: hotSearchRowComp
         Item {
-            width: parent ? parent.width : 300
-            height: 26
+            width: parent ? parent.width : Theme.px(300)
+            height: Theme.py(26)
 
             Rectangle {
-                x: 6; anchors.verticalCenter: parent.verticalCenter
-                width: 18; height: 18; radius: 4
+                x: Theme.px(6); anchors.verticalCenter: parent.verticalCenter
+                width: Theme.py(18); height: Theme.py(18); radius: Theme.px(4)
                 color: Theme.bgSecondary
             }
             Rectangle {
-                x: 34; anchors.verticalCenter: parent.verticalCenter
+                x: Theme.px(34); anchors.verticalCenter: parent.verticalCenter
                 readonly property int idx: parent && parent.parent && parent.parent.rowIndex !== undefined ? parent.parent.rowIndex : 0
-                width: Math.max(60, (parent.width - 44) * (0.76 - (idx % 3) * 0.14))
-                height: 9; radius: 4.5
+                width: Math.max(Theme.px(60), (parent.width - Theme.px(44)) * (0.76 - (idx % 3) * 0.14))
+                height: Theme.py(9); radius: height / 2
                 color: idx % 2 === 0 ? skeleton.barNormal : skeleton.barSoft
             }
         }
@@ -209,8 +209,8 @@ Item {
     Component {
         id: settingsRowComp
         Rectangle {
-            width: parent ? parent.width : 304
-            height: 38
+            width: parent ? parent.width : Theme.px(304)
+            height: Theme.py(38)
             radius: Theme.radiusMedium
             color: Theme.bgSecondary
             border.width: 1
@@ -218,22 +218,22 @@ Item {
 
             readonly property int idx: parent && parent.rowIndex !== undefined ? parent.rowIndex : 0
             Rectangle {
-                x: 10; y: 9
-                width: Math.max(54, (parent.width - 76) * (0.58 - (parent.idx % 2) * 0.12))
-                height: 9; radius: 4.5
+                x: Theme.px(10); y: Theme.py(9)
+                width: Math.max(Theme.px(54), (parent.width - Theme.px(76)) * (0.58 - (parent.idx % 2) * 0.12))
+                height: Theme.py(9); radius: height / 2
                 color: skeleton.barStrong
             }
             Rectangle {
-                x: 10; y: 23
-                width: Math.max(66, (parent.width - 76) * (0.82 - (parent.idx % 3) * 0.10))
-                height: 7; radius: 3.5
+                x: Theme.px(10); y: Theme.py(23)
+                width: Math.max(Theme.px(66), (parent.width - Theme.px(76)) * (0.82 - (parent.idx % 3) * 0.10))
+                height: Theme.py(7); radius: height / 2
                 color: skeleton.barSoft
             }
             Rectangle {
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: Theme.px(10)
                 anchors.verticalCenter: parent.verticalCenter
-                width: 34; height: 18; radius: 9
+                width: Theme.px(34); height: Theme.py(18); radius: height / 2
                 color: Theme.bgTertiary
             }
         }

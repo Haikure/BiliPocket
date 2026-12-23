@@ -19,22 +19,23 @@ Components.PopupSheet {
     showHeader: false
     showClose: false
     closeOnBackdrop: false
-    cardWidth: 236
-    contentPadding: 11
+    cardWidth: Theme.wide ? 380 : Theme.px(236)
+    contentPadding: Theme.py(11)
     cardBorderColor: Theme.withAlpha(Theme.error, 0.36)
 
     Column {
         width: parent.width
-        spacing: 9
+        spacing: Theme.py(9)
 
         Row {
             width: parent.width
-            spacing: 8
+            spacing: Theme.px(8)
 
             Rectangle {
-                width: 24
-                height: 24
-                radius: 7
+                id: errIconBox
+                width: Theme.py(24)
+                height: Theme.py(24)
+                radius: Theme.px(7)
                 color: Theme.withAlpha(Theme.error, 0.14)
                 border.color: Theme.withAlpha(Theme.error, 0.3)
                 border.width: 1
@@ -42,14 +43,14 @@ Components.PopupSheet {
 
                 Components.Glyph {
                     anchors.centerIn: parent
-                    width: 14
+                    width: Theme.py(14)
                     name: "alert-triangle"
                     ink: Theme.error
                 }
             }
 
             Text {
-                width: Math.max(0, parent.width - 32)
+                width: Math.max(0, parent.width - errIconBox.width - parent.spacing)
                 anchors.verticalCenter: parent.verticalCenter
                 text: errorRoot.errorMessage
                 color: Theme.textPrimary
@@ -64,13 +65,13 @@ Components.PopupSheet {
 
         Row {
             width: parent.width
-            spacing: 6
+            spacing: Theme.px(6)
 
             Components.Action {
                 objectName: "errorOverlayDismiss"
-                width: (parent.width - 6) / 2
-                height: 26
-                textSize: 10
+                width: (parent.width - parent.spacing) / 2
+                height: Theme.py(26)
+                textSize: Theme.fontNormal
                 label: errorRoot.dismissText
                 ink: Theme.textSecondary
                 color: pressed ? Theme.border : Theme.bgTertiary
@@ -80,10 +81,10 @@ Components.PopupSheet {
 
             Components.Action {
                 objectName: "errorOverlayRetry"
-                width: (parent.width - 6) / 2
-                height: 26
-                textSize: 10
-                iconSize: 12
+                width: (parent.width - parent.spacing) / 2
+                height: Theme.py(26)
+                textSize: Theme.fontNormal
+                iconSize: Theme.px(12)
                 icon: "refresh-cw"
                 label: errorRoot.retryText
                 primary: true

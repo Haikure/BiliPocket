@@ -5,51 +5,51 @@ Rectangle {
     id: control
     property string label: ""
     property string valueText: ""
-    property int valueWidth: 30
+    property int valueWidth: Theme.px(30)
     signal decreased()
     signal increased()
 
-    height: 36
-    radius: 9
+    height: Theme.py(36)
+    radius: Theme.px(9)
     color: Theme.bgSecondary
     border.color: Theme.border
 
     Text {
-        anchors.left: parent.left; anchors.leftMargin: 10
-        anchors.right: buttons.left; anchors.rightMargin: 8
+        anchors.left: parent.left; anchors.leftMargin: Theme.px(10)
+        anchors.right: buttons.left; anchors.rightMargin: Theme.px(8)
         anchors.verticalCenter: parent.verticalCenter
         text: control.label
         color: Theme.textPrimary
         font.family: Theme.fontFamily
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontMedium
         elide: Text.ElideRight
     }
     Row {
         id: buttons
-        anchors.right: parent.right; anchors.rightMargin: 4
+        anchors.right: parent.right; anchors.rightMargin: Theme.px(4)
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 4
+        spacing: Theme.px(4)
         Action {
-            width: 28; height: 28
+            width: Theme.py(28); height: Theme.py(28)
             icon: "minus"
-            iconSize: 14
+            iconSize: Theme.px(14)
             flat: true
             Accessible.name: control.label + "减少"
             onClicked: control.decreased()
         }
         Text {
-            width: control.valueWidth; height: 28
+            width: control.valueWidth; height: Theme.py(28)
             text: control.valueText
             color: Theme.primaryLight
             font.family: Theme.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontMedium
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         Action {
-            width: 28; height: 28
+            width: Theme.py(28); height: Theme.py(28)
             icon: "plus"
-            iconSize: 14
+            iconSize: Theme.px(14)
             flat: true
             Accessible.name: control.label + "增加"
             onClicked: control.increased()

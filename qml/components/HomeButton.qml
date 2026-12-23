@@ -4,8 +4,8 @@ import "." as Components
 
 Item {
     id: button
-    width: 32
-    height: 28
+    width: Theme.px(32)
+    height: Theme.py(28)
     property color backgroundColor: Theme.bgSecondary
     signal clicked()
 
@@ -16,9 +16,9 @@ Item {
     Rectangle {
         id: core
         anchors.centerIn: parent
-        width: 30
-        height: 26
-        radius: 13
+        width: Theme.px(30)
+        height: Math.max(Theme.py(24), button.height - 2)
+        radius: height / 2
         color: touch.pressed ? Theme.withAlpha(Theme.primary, 0.22) : button.backgroundColor
         border.color: touch.pressed ? Theme.primary : Theme.border
         border.width: 1
@@ -28,7 +28,7 @@ Item {
 
         Components.Glyph {
             anchors.centerIn: parent
-            width: 16
+            width: Theme.py(16)
             name: "home"
             ink: Theme.primaryLight
         }
@@ -37,7 +37,7 @@ Item {
     MouseArea {
         id: touch
         anchors.fill: parent
-        anchors.margins: -3
+        anchors.margins: -Theme.px(3)
         onClicked: button.clicked()
     }
 }

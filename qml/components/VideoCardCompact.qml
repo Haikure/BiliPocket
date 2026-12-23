@@ -142,7 +142,7 @@ Item {
     Rectangle {
         id: cardBg
         anchors.fill: parent
-        radius: 9
+        radius: Theme.px(9)
         color: mouseArea.pressed ? Theme.bgCardHover : Theme.bgCard
         border.color: card.isLastWatched ? Theme.accent : (mouseArea.pressed ? Theme.primary : Theme.border)
         border.width: card.isLastWatched ? 2 : 1
@@ -153,14 +153,14 @@ Item {
         // 封面使用剩余高度，给两行标题和固定底部信息留足空间。
         Rectangle {
             id: coverContainer
-            width: parent.width - 4
+            width: parent.width - Theme.px(4)
             height: Math.max(0, Math.min(parent.height * 0.58,
                         parent.height - titleLabel.height - metadataRow.height
-                        - Math.max(0, card.infoSpacing) - 9))
+                        - Math.max(0, card.infoSpacing * Theme.sv) - Theme.py(9)))
             anchors.top: parent.top
-            anchors.topMargin: 2
+            anchors.topMargin: Theme.py(2)
             anchors.horizontalCenter: parent.horizontalCenter
-            radius: 7
+            radius: Theme.px(7)
             color: Theme.bgTertiary
             clip: true
 
@@ -178,7 +178,7 @@ Item {
                             id: coverImage
                             anchors.fill: parent
                             source: card.coverImageSource
-                            sourceSize: Qt.size(210, 140)
+                            sourceSize: Theme.wide ? Qt.size(320, 180) : Qt.size(210, 140)
                             cache: true
                             asynchronous: true
                             fillMode: Image.PreserveAspectCrop
@@ -207,7 +207,7 @@ Item {
             // 占位
             Components.Glyph {
                 visible: !card._coverReady
-                width: 18
+                width: Theme.px(18)
                 name: "monitor-play"
                 ink: Theme.textTertiary
                 opacity: 0.3
@@ -217,10 +217,10 @@ Item {
             // 时长
             Rectangle {
                 visible: !effectivePlaceholder && durationText.length > 0
-                anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
-                width: durationLabel.width + 8
-                height: 14
-                radius: 5
+                anchors { right: parent.right; bottom: parent.bottom; margins: Theme.px(3) }
+                width: durationLabel.width + Theme.px(8)
+                height: Theme.py(14)
+                radius: Theme.px(5)
                 color: Theme.withAlpha(Theme.bgPrimary, 0.82)
 
                 Text {
@@ -228,7 +228,7 @@ Item {
                     text: durationText
                     color: "#FFFFFF"
                     font.family: Theme.fontFamily
-                    font.pixelSize: 9 * card.fontScale
+                    font.pixelSize: Math.max(1, Math.round(Theme.sp(9) * card.fontScale))
                     font.bold: true
                     anchors.centerIn: parent
                 }
@@ -237,13 +237,13 @@ Item {
             // 选集角标（多P视频）
             Rectangle {
                 visible: !effectivePlaceholder && showCollection
-                anchors { left: parent.left; bottom: parent.bottom; leftMargin: 4; bottomMargin: 4 }
-                width: collectionText.implicitWidth + 10
-                height: 14
-                radius: 6
+                anchors { left: parent.left; bottom: parent.bottom; leftMargin: Theme.px(4); bottomMargin: Theme.py(4) }
+                width: collectionText.implicitWidth + Theme.px(10)
+                height: Theme.py(14)
+                radius: Theme.px(6)
                 color: Theme.withAlpha(Theme.bgPrimary, 0.76)
                 border.width: 1
-                    border.color: Theme.withAlpha(Theme.textPrimary, 0.2)
+                border.color: Theme.withAlpha(Theme.textPrimary, 0.2)
                 z: 2
 
                 Text {
@@ -251,7 +251,7 @@ Item {
                     text: "选集"
                     color: "#F8FAFC"
                     font.family: Theme.fontFamily
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSmall
                     font.bold: true
                     anchors.centerIn: parent
                 }
@@ -260,10 +260,10 @@ Item {
             // 上次观看标记
             Rectangle {
                 visible: !effectivePlaceholder && card.isLastWatched
-                anchors { left: parent.left; top: parent.top; margins: 3 }
-                width: lastWatchedLabel.implicitWidth + 8
-                height: 14
-                radius: 7
+                anchors { left: parent.left; top: parent.top; margins: Theme.px(3) }
+                width: lastWatchedLabel.implicitWidth + Theme.px(8)
+                height: Theme.py(14)
+                radius: height / 2
                 color: Theme.withAlpha(Theme.accent, 0.92)
                 border.width: 1
                 border.color: Theme.withAlpha(Theme.textOnPrimary, 0.28)
@@ -275,7 +275,7 @@ Item {
                     text: "上次"
                     color: Theme.textOnPrimary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSmall
                     font.bold: true
                 }
             }
@@ -283,16 +283,16 @@ Item {
             // 排名
             Rectangle {
                 visible: !effectivePlaceholder && showRank && rankIndex > 0
-                anchors { left: parent.left; top: parent.top; margins: 3 }
-                width: 16; height: 14
-                radius: 3
+                anchors { left: parent.left; top: parent.top; margins: Theme.px(3) }
+                width: Theme.px(16); height: Theme.py(14)
+                radius: Theme.px(3)
                 color: rankIndex <= 3 ? Theme.accentDark : Theme.withAlpha(Theme.bgPrimary, 0.76)
 
                 Text {
                     text: rankIndex
                     color: "#FFFFFF"
                     font.family: Theme.fontFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Theme.fontBody
                     font.bold: true
                     anchors.centerIn: parent
                 }
@@ -306,20 +306,20 @@ Item {
             visible: active
             anchors {
                 top: coverContainer.bottom
-                topMargin: 4
+                topMargin: Theme.py(4)
                 left: parent.left
                 right: parent.right
-                leftMargin: 5
-                rightMargin: 5
+                leftMargin: Theme.px(5)
+                rightMargin: Theme.px(5)
                 bottom: parent.bottom
-                bottomMargin: 3
+                bottomMargin: Theme.py(3)
             }
             sourceComponent: Component {
                 SkeletonPill {
                     pills: [
-                        { x: 0, y: 0, w: 0.92, h: 8, color: Theme.withAlpha(Theme.textTertiary, 0.16) },
-                        { x: 0, y: 11, w: 0.78, h: 8, color: Theme.withAlpha(Theme.textTertiary, 0.12) },
-                        { x: 0, y: 25, w: 0.56, h: 7, color: Theme.withAlpha(Theme.textTertiary, 0.10) }
+                        { x: 0, y: 0, w: 0.92, h: Theme.py(8), color: Theme.withAlpha(Theme.textTertiary, 0.16) },
+                        { x: 0, y: Theme.py(11), w: 0.78, h: Theme.py(8), color: Theme.withAlpha(Theme.textTertiary, 0.12) },
+                        { x: 0, y: Theme.py(25), w: 0.56, h: Theme.py(7), color: Theme.withAlpha(Theme.textTertiary, 0.10) }
                     ]
                 }
             }
@@ -329,13 +329,13 @@ Item {
             visible: !effectivePlaceholder
             anchors {
                 top: coverContainer.bottom
-                topMargin: 4
+                topMargin: Theme.py(4)
                 left: parent.left
                 right: parent.right
-                leftMargin: 5
-                rightMargin: 5
+                leftMargin: Theme.px(5)
+                rightMargin: Theme.px(5)
                 bottom: parent.bottom
-                bottomMargin: 3
+                bottomMargin: Theme.py(3)
             }
             // 标题
             Text {
@@ -345,7 +345,7 @@ Item {
                 text: videoTitle
                 color: Theme.textPrimary
                 font.family: Theme.fontFamily
-                font.pixelSize: 10 * card.fontScale * card.titleScale
+                font.pixelSize: Math.max(1, Math.round(Theme.sp(10) * card.fontScale * card.titleScale))
                 font.bold: titleBold
                 maximumLineCount: 2
                 wrapMode: Text.Wrap
@@ -370,21 +370,21 @@ Item {
                     textFormat: Text.PlainText
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 8 * card.fontScale * card.subScale
+                    font.pixelSize: Math.max(1, Math.round(Theme.sp(8) * card.fontScale * card.subScale))
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
                 }
 
                 Text {
                     anchors.right: parent.right
-                    width: Math.max(0, parent.width - upLabel.width - (card.upName.length ? 4 : 0))
+                    width: Math.max(0, parent.width - upLabel.width - (card.upName.length ? Theme.px(4) : 0))
                     height: parent.height
                     visible: card.viewCount.length > 0 && width >= font.pixelSize * 3
                     text: card.viewCount
                     textFormat: Text.PlainText
                     color: Theme.textTertiary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 8 * card.fontScale * card.subScale
+                    font.pixelSize: Math.max(1, Math.round(Theme.sp(8) * card.fontScale * card.subScale))
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter

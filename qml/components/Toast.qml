@@ -4,22 +4,29 @@ import ".."
 
 Rectangle {
     id: toast
-    width: Math.min(toastText.implicitWidth + 24, parent ? parent.width - 24 : 200)
-    height: 26
-    radius: 8
+    width: Math.min(Math.ceil(toastTextMetrics.advanceWidth) + Theme.px(24),
+                    parent ? Math.max(0, parent.width - Theme.px(24)) : Theme.px(200))
+    height: Theme.py(26)
+    radius: Theme.px(8)
     color: Theme.withAlpha(Theme.bgSecondary, 0.96)
     border.color: Theme.borderLight
     border.width: 1
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
     anchors.bottom: parent ? parent.bottom : undefined
-    anchors.bottomMargin: 10
+    anchors.bottomMargin: Theme.py(10)
     visible: false
     opacity: 0
     z: 220
     scale: 0.94
 
-    property real offsetY: 6
+    property real offsetY: Theme.py(6)
     transform: Translate { y: toast.offsetY }
+
+    TextMetrics {
+        id: toastTextMetrics
+        font: toastText.font
+        text: toastText.text
+    }
 
     Text {
         id: toastText
@@ -29,7 +36,7 @@ Rectangle {
         font.pixelSize: Theme.fontNormal
         text: ""
         elide: Text.ElideRight
-        width: parent.width - 18
+        width: parent.width - Theme.px(18)
         horizontalAlignment: Text.AlignHCenter
     }
 
@@ -71,7 +78,7 @@ Rectangle {
         }
         NumberAnimation {
             target: toast; property: "offsetY"
-            from: 6; to: 0; duration: 185
+            from: Theme.py(6); to: 0; duration: 185
             easing.type: Easing.OutCubic
         }
     }
@@ -95,7 +102,7 @@ Rectangle {
         }
         NumberAnimation {
             target: toast; property: "offsetY"
-            from: 0; to: 4; duration: 145
+            from: 0; to: Theme.py(4); duration: 145
             easing.type: Easing.InQuad
         }
         onFinished: {

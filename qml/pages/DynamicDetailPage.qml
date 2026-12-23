@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: detailPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
     clip: true
 
@@ -69,13 +69,17 @@ Rectangle {
         }
     }
 
+    function picturePreviewSource(url) {
+        return Theme.wide ? ImageUrl.sizedProviderSource(url, 640, 340) : ImageUrl.previewSource(url)
+    }
+
     function openPicture(url) {
         var original = ImageUrl.originalUrl(url)
         if (!original) return
         if (controller) controller.toastMessage("正在打开图片...")
         if (controller && typeof imageViewer !== "undefined" && imageViewer) {
             imageOpenPending = true
-            controller.viewer.prepareImageForViewer(original, ImageUrl.previewSource(url), Qt.size(320, 170))
+            controller.viewer.prepareImageForViewer(original, picturePreviewSource(url), Qt.size(Math.round(Theme.screenW), Math.round(Theme.screenH)))
             return
         }
         fullscreenImageUrl = original
@@ -133,21 +137,22 @@ Rectangle {
 
         Column {
             id: contentColumn
-            width: flick.width - 12
-            x: 6
-            y: 6
-            spacing: 6
+            width: Theme.wide ? Math.min(flick.width - Theme.px(24), 660) : Math.max(0, flick.width - 12)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Theme.py(6)
+            spacing: Theme.py(6)
 
             Row {
                 width: parent.width
-                height: 24
-                spacing: 6
+                height: Theme.py(24)
+                spacing: Theme.px(6)
 
                 Rectangle {
                     id: authorAvatar
-                    width: 22
-                    height: 22
-                    radius: 11
+                    width: Theme.py(22)
+                    height: Theme.py(22)
+                    radius: height / 2
+                    anchors.verticalCenter: parent.verticalCenter
                     color: Theme.bgTertiary
                     clip: true
 
@@ -169,16 +174,16 @@ Rectangle {
 
                     MouseArea {
                         anchors.fill: parent
-                        anchors.margins: -4
+                        anchors.margins: -Theme.px(4)
                         enabled: Number(value("authorMid", 0) || 0) > 0
                         onClicked: detailPage.upRequested(Number(value("authorMid", 0)))
                     }
                 }
 
                 Column {
-                    width: parent.width - 28
+                    width: Math.max(0, parent.width - authorAvatar.width - parent.spacing)
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 1
+                    spacing: Theme.py(1)
 
                     Text {
                         width: parent.width
@@ -218,7 +223,7 @@ Rectangle {
                 color: Theme.textSecondary
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontMedium
-                lineHeight: 1.16
+                lineHeight: 1.18
                 wrapMode: Text.Wrap
                 visible: text.length > 0
             }
@@ -226,7 +231,7 @@ Rectangle {
             Rectangle {
                 visible: value("isForward", false) && (value("origTitle", "") || value("origSummary", ""))
                 width: parent.width
-                height: Math.max(30, forwardText.implicitHeight + 12)
+                height: Math.max(Theme.py(30), forwardText.implicitHeight + Theme.py(12))
                 radius: Theme.radiusSmall
                 color: Theme.bgSecondary
                 border.width: 1
@@ -235,7 +240,7 @@ Rectangle {
                 Text {
                     id: forwardText
                     anchors.fill: parent
-                    anchors.margins: 6
+                    anchors.margins: Theme.px(6)
                     text: value("origTitle", "") || value("origSummary", "")
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
@@ -246,28 +251,36 @@ Rectangle {
                 }
             }
 
-            Repeater {
-                model: pictureItems
-                delegate: Rectangle {
-                    width: contentColumn.width
-                    height: 118
-                    radius: Theme.radiusSmall
-                    color: Theme.bgTertiary
-                    clip: true
+            Grid {
+                visible: pictureItems.length > 0
+                width: contentColumn.width
+                columns: Theme.wide && pictureItems.length > 1 ? Math.min(3, pictureItems.length) : 1
+                spacing: Theme.px(6)
 
-                    Image {
-                        anchors.fill: parent
-                        // 预览图：CDN 已按 320x170 缩图，限制解码尺寸（大图另走 openPicture）
-                        sourceSize: Qt.size(320, 170)
-                        source: ImageUrl.prioritizedSource(ImageUrl.previewSource(modelData), true)
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        smooth: true
-                    }
+                Repeater {
+                    model: pictureItems
+                    delegate: Rectangle {
+                        width: parent.columns > 1
+                               ? Math.max(0, (contentColumn.width - parent.spacing * (parent.columns - 1)) / parent.columns)
+                               : contentColumn.width
+                        height: Theme.wide && pictureItems.length > 1 ? Theme.py(112) : Theme.py(124)
+                        radius: Theme.radiusSmall
+                        color: Theme.bgTertiary
+                        clip: true
 
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: detailPage.openPicture(modelData)
+                        Image {
+                            anchors.fill: parent
+                            sourceSize: Theme.wide ? Qt.size(640, 340) : Qt.size(320, 170)
+                            source: ImageUrl.prioritizedSource(detailPage.picturePreviewSource(modelData), true)
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            smooth: true
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: detailPage.openPicture(modelData)
+                        }
                     }
                 }
             }
@@ -275,7 +288,7 @@ Rectangle {
             Rectangle {
                 visible: openBvid.length > 0
                 width: parent.width
-                height: 28
+                height: Theme.py(28)
                 radius: Theme.radiusSmall
                 color: openVideoArea.pressed ? Theme.withAlpha(Theme.primary, 0.28)
                                              : Theme.withAlpha(Theme.primary, 0.14)
@@ -301,23 +314,23 @@ Rectangle {
             Row {
                 id: actionDock
                 width: parent.width
-                height: 30
-                spacing: 6
+                height: Theme.py(30)
+                spacing: Theme.px(6)
                 Item {
-                    width: (parent.width - 6) / 2; height: 30
+                    width: (parent.width - parent.spacing) / 2; height: parent.height
                     Row {
-                        anchors.centerIn: parent; spacing: 5
-                        Components.Glyph { width: 15; name: "thumbs-up"; ink: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                        anchors.centerIn: parent; spacing: Theme.px(5)
+                        Components.Glyph { width: Theme.px(15); name: "thumbs-up"; ink: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
                         Text {
                             text: "点赞 " + value("likeCountText", "0")
-                            font.family: Theme.fontFamily; font.pixelSize: 10
+                            font.family: Theme.fontFamily; font.pixelSize: Theme.fontNormal
                             color: Theme.textSecondary
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
                 }
                 Components.Action {
-                    width: (parent.width - 6) / 2; height: 30
+                    width: (parent.width - parent.spacing) / 2; height: parent.height
                     label: "评论 " + value("commentCountText", "0")
                     icon: "messages-square"
                     selected: true
@@ -356,7 +369,7 @@ Rectangle {
 
         Image {
             anchors.fill: parent
-            anchors.margins: 8
+            anchors.margins: Theme.px(8)
             scale: detailPage.imageFullscreenVisible ? 1.0 : 0.94
             Behavior on scale {
                 NumberAnimation {
@@ -374,11 +387,11 @@ Rectangle {
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 6
-            anchors.rightMargin: 8
-            width: 28
-            height: 26
-            radius: 8
+            anchors.topMargin: Theme.py(6)
+            anchors.rightMargin: Theme.px(8)
+            width: Theme.px(28)
+            height: Theme.py(26)
+            radius: Theme.px(8)
             color: dynCloseArea.pressed
                    ? Theme.border
                    : Theme.withAlpha(Theme.bgSecondary, 0.9)
@@ -390,7 +403,7 @@ Rectangle {
 
             Components.Glyph {
                 anchors.centerIn: parent
-                width: 14
+                width: Theme.px(14)
                 name: "x"
                 ink: Theme.textPrimary
             }
@@ -398,7 +411,7 @@ Rectangle {
             MouseArea {
                 id: dynCloseArea
                 anchors.fill: parent
-                anchors.margins: -4
+                anchors.margins: -Theme.px(4)
                 onClicked: dynamicFullscreenOverlay.close()
             }
         }

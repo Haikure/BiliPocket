@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: upPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -519,7 +519,7 @@ Rectangle {
 
     function playListModeTransition(forward) {
         listModeTransition.stop()
-        listModeOffsetX = forward ? 12 : -12
+        listModeOffsetX = forward ? Theme.pageShift : -Theme.pageShift
         listModeTransition.from = listModeOffsetX
         listModeTransition.start()
     }
@@ -615,31 +615,32 @@ Rectangle {
             id: contentColumn
             width: parent.width
             height: childrenRect.height
-            spacing: Theme.spacingLarge
+            spacing: Theme.py(12)
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            anchors.topMargin: Theme.spacingLarge
+            anchors.topMargin: Theme.py(10)
 
-            // 头像 + 信息
+            // 头像 + 信息（800x254 宽屏下右侧并排显示粉丝/关注，首屏更紧凑）
             Row {
                 id: headerRow
                 width: parent.width - Theme.spacingLarge * 2
-                height: 64
+                height: Math.max(Theme.py(64), infoColumn.implicitHeight)
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: Theme.spacingLarge
 
                 Rectangle {
                     id: avatarWrap
-                    width: 64
-                    height: 64
-                    radius: 32
+                    width: Theme.py(64)
+                    height: Theme.py(64)
+                    radius: height / 2
+                    anchors.verticalCenter: parent.verticalCenter
                     color: Theme.bgTertiary
                     border.color: Theme.primary
                     border.width: 2
 
                     Components.Glyph {
                         anchors.centerIn: parent
-                        width: 30; name: "user-round"; ink: Theme.primaryLight
+                        width: Theme.py(30); name: "user-round"; ink: Theme.primaryLight
                         visible: avatarImage.status !== Image.Ready
                     }
 
@@ -661,8 +662,9 @@ Rectangle {
 
                 Column {
                     id: infoColumn
-                    width: parent.width - 96
-                    spacing: Theme.spacingSmall
+                    width: Math.max(0, parent.width - avatarWrap.width - parent.spacing
+                                       - (wideStatsRow.visible ? wideStatsRow.width + parent.spacing : 0))
+                    spacing: Theme.py(4)
                     anchors.verticalCenter: parent.verticalCenter
 
                     Row {
@@ -671,24 +673,26 @@ Rectangle {
 
                         Text {
                             id: upNameText
-                            width: parent.width - uidBadge.width - Theme.spacingSmall
+                            width: Math.max(0, parent.width - uidBadge.width - Theme.spacingSmall)
                             text: controller ? controller.upUserName : ""
                             color: Theme.textPrimary
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontMedium
                             font.bold: true
                             elide: Text.ElideRight
+                            anchors.verticalCenter: parent.verticalCenter
                         }
 
                         // UID 徽标
                         Rectangle {
                             id: uidBadge
-                            height: 18
+                            height: Theme.py(18)
                             radius: Theme.radiusRound
+                            anchors.verticalCenter: parent.verticalCenter
                             color: Theme.withAlpha(Theme.primary, 0.12)
                             border.color: Theme.withAlpha(Theme.primary, 0.35)
                             border.width: 1
-                            width: uidText.implicitWidth + 14
+                            width: uidText.implicitWidth + Theme.px(14)
 
                             Text {
                                 id: uidText
@@ -706,8 +710,8 @@ Rectangle {
                         spacing: Theme.spacingSmall
 
                         Rectangle {
-                            width: 40
-                            height: 18
+                            width: Theme.px(40)
+                            height: Theme.py(18)
                             radius: Theme.radiusRound
                             color: Theme.primary
 
@@ -722,7 +726,7 @@ Rectangle {
                         }
 
                         Rectangle {
-                            height: 18
+                            height: Theme.py(18)
                             radius: Theme.radiusRound
                             color: controller && controller.upIsFollowing
                                    ? (followArea.pressed ? Theme.bgTertiary : Theme.bgSecondary)
@@ -731,7 +735,7 @@ Rectangle {
                             border.color: controller && controller.upIsFollowing
                                           ? Theme.withAlpha(Theme.primary, 0.35)
                                           : "transparent"
-                            width: followText.implicitWidth + 16
+                            width: followText.implicitWidth + Theme.px(16)
 
                             Text {
                                 id: followText
@@ -755,24 +759,24 @@ Rectangle {
 
                     Row {
                         width: parent.width
-                        height: visible ? 16 : 0
-                        spacing: 4
+                        height: visible ? Theme.py(16) : 0
+                        spacing: Theme.px(4)
                         visible: upPage.hasUpBadges()
                         clip: true
 
                         Rectangle {
                             visible: controller && controller.upOfficialLabel !== ""
-                            height: 16
+                            height: Theme.py(16)
                             radius: Theme.radiusRound
                             color: Theme.withAlpha(Theme.primary, 0.16)
                             border.color: Theme.withAlpha(Theme.primary, 0.36)
                             border.width: 1
-                            width: Math.min(84, officialBadgeText.implicitWidth + 12)
+                            width: Math.min(Theme.wide ? Theme.px(140) : Theme.px(84), officialBadgeText.implicitWidth + Theme.px(12))
 
                             Text {
                                 id: officialBadgeText
                                 anchors.centerIn: parent
-                                width: parent.width - 8
+                                width: parent.width - Theme.px(8)
                                 text: controller ? controller.upOfficialLabel : ""
                                 color: Theme.primaryLight
                                 font.family: Theme.fontFamily
@@ -785,17 +789,17 @@ Rectangle {
 
                         Rectangle {
                             visible: controller && controller.upVipLabel !== ""
-                            height: 16
+                            height: Theme.py(16)
                             radius: Theme.radiusRound
                             color: Theme.withAlpha(Theme.accent, 0.18)
                             border.color: Theme.withAlpha(Theme.accent, 0.38)
                             border.width: 1
-                            width: Math.min(64, vipBadgeText.implicitWidth + 12)
+                            width: Math.min(Theme.wide ? Theme.px(96) : Theme.px(64), vipBadgeText.implicitWidth + Theme.px(12))
 
                             Text {
                                 id: vipBadgeText
                                 anchors.centerIn: parent
-                                width: parent.width - 8
+                                width: parent.width - Theme.px(8)
                                 text: controller ? controller.upVipLabel : ""
                                 color: Theme.primaryLight
                                 font.family: Theme.fontFamily
@@ -808,17 +812,17 @@ Rectangle {
 
                         Rectangle {
                             visible: upPage.upFansMedalLabel() !== ""
-                            height: 16
+                            height: Theme.py(16)
                             radius: Theme.radiusRound
                             color: Theme.withAlpha(Theme.warning, 0.16)
                             border.color: Theme.withAlpha(Theme.warning, 0.36)
                             border.width: 1
-                            width: Math.min(70, medalBadgeText.implicitWidth + 12)
+                            width: Math.min(Theme.wide ? Theme.px(100) : Theme.px(70), medalBadgeText.implicitWidth + Theme.px(12))
 
                             Text {
                                 id: medalBadgeText
                                 anchors.centerIn: parent
-                                width: parent.width - 8
+                                width: parent.width - Theme.px(8)
                                 text: upPage.upFansMedalLabel()
                                 color: Theme.warning
                                 font.family: Theme.fontFamily
@@ -827,6 +831,63 @@ Rectangle {
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignHCenter
                             }
+                        }
+                    }
+                }
+
+                // 宽屏专用：粉丝 / 关注并排在头部右侧
+                Row {
+                    id: wideStatsRow
+                    visible: Theme.wide
+                    width: Theme.px(140)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingSmall
+
+                    readonly property real colW: (width - spacing) / 2
+
+                    Column {
+                        width: parent.colW
+                        spacing: Theme.py(3)
+
+                        Text {
+                            width: parent.width
+                            text: controller ? upPage.formatFanCount(controller.upUserFans) : "0"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontMedium
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Text {
+                            width: parent.width
+                            text: "粉丝"
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+
+                    Column {
+                        width: parent.colW
+                        spacing: Theme.py(3)
+
+                        Text {
+                            width: parent.width
+                            text: controller ? String(controller.upUserFollowing) : "0"
+                            color: Theme.textPrimary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontMedium
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Text {
+                            width: parent.width
+                            text: "关注"
+                            color: Theme.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
                         }
                     }
                 }
@@ -840,12 +901,15 @@ Rectangle {
                 color: Theme.bgSecondary
                 border.color: Theme.withAlpha(Theme.primary, 0.15)
                 border.width: 1
-                height: signText.implicitHeight + Theme.spacingMedium * 2
+                height: signText.implicitHeight + Theme.py(14)
 
                 Text {
                     id: signText
                     anchors.fill: parent
-                    anchors.margins: Theme.spacingMedium
+                    anchors.leftMargin: Theme.spacingMedium
+                    anchors.rightMargin: Theme.spacingMedium
+                    anchors.topMargin: Theme.py(7)
+                    anchors.bottomMargin: Theme.py(7)
                     text: controller && controller.upUserSign !== "" ? controller.upUserSign : "这个人很懒，什么都没写~"
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
@@ -854,10 +918,11 @@ Rectangle {
                 }
             }
 
-            // 粉丝/关注
+            // 粉丝/关注（窄屏保留在签名下方）
             Row {
+                visible: !Theme.wide
                 width: parent.width - Theme.spacingLarge * 2
-                height: 28
+                height: visible ? Theme.py(28) : 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: Theme.spacingSmall
 
@@ -865,7 +930,7 @@ Rectangle {
 
                 Column {
                     width: parent.colW
-                    spacing: 4
+                    spacing: Theme.py(4)
 
                     Text {
                         width: parent.width
@@ -888,7 +953,7 @@ Rectangle {
 
                 Column {
                     width: parent.colW
-                    spacing: 4
+                    spacing: Theme.py(4)
 
                     Text {
                         width: parent.width
@@ -914,27 +979,30 @@ Rectangle {
             Item {
                 id: videoSection
                 width: parent.width
-                height: videoHeader.height + Theme.spacingSmall + filterStrip.height + Theme.spacingNormal + upVideoList.height
+                height: videoHeader.height + Theme.py(4) + (filterStrip.visible ? filterStrip.height + Theme.py(6) : 0) + upVideoList.height
 
                 // 标题行：当前筛选名 + 视频数量提示
                 Item {
                     id: videoHeader
                     width: parent.width
-                    height: 24
+                    height: Theme.py(24)
                     anchors.top: parent.top
 
                     Row {
+                        id: videoHeaderLeft
                         anchors.left: parent.left
                         anchors.leftMargin: Theme.spacingLarge
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - Theme.spacingLarge * 2 - lastWatchedButton.width - searchButton.width - 12
+                        width: Math.max(0, parent.width - Theme.spacingLarge * 2
+                                           - (lastWatchedButton.visible ? lastWatchedButton.width + Theme.px(6) : 0)
+                                           - (searchButton.visible ? searchButton.width + Theme.px(6) : 0))
                         spacing: Theme.spacingSmall
 
                         // 装饰条
                         Rectangle {
-                            width: 3
-                            height: titleHeaderText.implicitHeight - 2
-                            radius: 1.5
+                            width: Theme.px(3)
+                            height: Math.max(Theme.py(10), titleHeaderText.implicitHeight - 2)
+                            radius: width / 2
                             color: Theme.primary
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -953,7 +1021,8 @@ Rectangle {
                             font.pixelSize: Theme.fontMedium
                             font.bold: true
                             elide: Text.ElideRight
-                            width: Math.min(implicitWidth, upPage.width - 176)
+                            width: Math.min(implicitWidth, Math.max(Theme.px(40), videoHeaderLeft.width - Theme.px(12) - (listCountText.visible ? listCountText.implicitWidth + Theme.spacingSmall : 0)))
+                            anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Text {
@@ -978,12 +1047,12 @@ Rectangle {
                     Rectangle {
                         id: searchButton
                         anchors.right: lastWatchedButton.left
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: Theme.px(6)
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !upPage.upDynamicMode
-                        width: visible ? 34 : 0
-                        height: 20
-                        radius: 10
+                        width: visible ? Theme.px(34) : 0
+                        height: Theme.py(20)
+                        radius: height / 2
                         color: searchArea.pressed ? Theme.withAlpha(Theme.primary, 0.22)
                                                   : Theme.withAlpha(Theme.primary, 0.10)
                         border.color: Theme.withAlpha(Theme.primary, 0.32)
@@ -991,7 +1060,7 @@ Rectangle {
 
                         Components.Glyph {
                             anchors.centerIn: parent
-                            width: 15; name: "search"; ink: Theme.textSecondary
+                            width: Theme.py(15); name: "search"; ink: Theme.textSecondary
                         }
 
                         MouseArea {
@@ -1007,9 +1076,9 @@ Rectangle {
                         anchors.rightMargin: Theme.spacingLarge
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !upPage.upDynamicMode
-                        width: visible ? 58 : 0
-                        height: 20
-                        radius: 10
+                        width: visible ? Theme.px(58) : 0
+                        height: Theme.py(20)
+                        radius: height / 2
                         color: lastWatchedArea.pressed ? Theme.withAlpha(Theme.primary, 0.22)
                                                         : Theme.withAlpha(Theme.primary, 0.10)
                         border.color: Theme.withAlpha(Theme.primary, 0.32)
@@ -1045,10 +1114,10 @@ Rectangle {
                 Item {
                     id: filterStrip
                     width: parent.width
-                    height: 24
+                    height: Theme.py(24)
                     visible: !upPage.upSearchMode
                     anchors.top: videoHeader.bottom
-                    anchors.topMargin: Theme.spacingSmall
+                    anchors.topMargin: Theme.py(4)
 
                     Flickable {
                         id: filterFlick
@@ -1075,14 +1144,14 @@ Rectangle {
                         Row {
                             id: filterRow
                             x: Theme.spacingLarge
-                            spacing: 6
+                            spacing: Theme.px(6)
                             anchors.verticalCenter: parent.verticalCenter
 
                             // “视频”全部 chip
                             Rectangle {
                                 id: allChip
                                 height: filterStrip.height
-                                width: allChipText.implicitWidth + 26
+                                width: allChipText.implicitWidth + Theme.px(26)
                                 radius: height / 2
                                 property bool selected: !controller || (!controller.upSelectedDynamic && controller.upSelectedSeasonId === 0)
                                 color: selected ? Theme.primary
@@ -1119,7 +1188,7 @@ Rectangle {
                             Rectangle {
                                 id: dynamicChip
                                 height: filterStrip.height
-                                width: dynamicChipText.implicitWidth + 26
+                                width: dynamicChipText.implicitWidth + Theme.px(32)
                                 radius: height / 2
                                 property bool selected: controller && controller.upSelectedDynamic
                                 color: selected ? Theme.primary
@@ -1132,11 +1201,11 @@ Rectangle {
 
                                 Row {
                                     anchors.centerIn: parent
-                                    spacing: 4
+                                    spacing: Theme.px(4)
 
                                     Components.Glyph {
-                                        width: 12; name: "activity"
-                                        ink: dynamicChip.selected ? Theme.primaryLight : Theme.textSecondary
+                                        width: Theme.py(12); name: "activity"
+                                        ink: dynamicChip.selected ? Theme.textOnPrimary : Theme.textSecondary
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
 
@@ -1171,7 +1240,7 @@ Rectangle {
                                 delegate: Rectangle {
                                     id: seasonChip
                                     height: filterStrip.height
-                                    width: Math.min(seasonChipText.implicitWidth + 26, 172)
+                                    width: Math.min(seasonChipText.implicitWidth + Theme.px(30), Theme.px(172))
                                     radius: height / 2
                                     property bool selected: controller && !controller.upSelectedDynamic && controller.upSelectedSeasonId === model.seasonId
                                     color: selected ? Theme.primary
@@ -1184,26 +1253,26 @@ Rectangle {
 
                                     Row {
                                         anchors.centerIn: parent
-                                        spacing: 4
+                                        spacing: Theme.px(4)
 
                                         // 合集小图标：两层错位的小方块，暗示叠放/合集
                                         Item {
-                                            width: 10; height: 10
+                                            width: Theme.py(10); height: Theme.py(10)
                                             anchors.verticalCenter: parent.verticalCenter
 
                                             Rectangle {
-                                                width: 7; height: 7
-                                                radius: 1.5
+                                                width: Theme.py(7); height: Theme.py(7)
+                                                radius: Math.max(1, Theme.px(1.5))
                                                 color: "transparent"
                                                 border.color: seasonChip.selected ? Theme.textOnPrimary : Theme.textSecondary
                                                 border.width: 1
-                                                x: 0; y: 3
+                                                x: 0; y: Theme.py(3)
                                             }
                                             Rectangle {
-                                                width: 7; height: 7
-                                                radius: 1.5
+                                                width: Theme.py(7); height: Theme.py(7)
+                                                radius: Math.max(1, Theme.px(1.5))
                                                 color: seasonChip.selected ? Theme.textOnPrimary : Theme.textSecondary
-                                                x: 3; y: 0
+                                                x: Theme.py(3); y: 0
                                             }
                                         }
 
@@ -1217,8 +1286,7 @@ Rectangle {
                                             font.pixelSize: Theme.fontSmall
                                             font.bold: seasonChip.selected
                                             elide: Text.ElideRight
-                                            // chip 总宽 max 172，扣掉左右内边距与图标和间距 ≈ 140
-                                            width: Math.min(implicitWidth, 140)
+                                            width: Math.min(implicitWidth, Theme.px(136))
                                         }
                                     }
 
@@ -1245,7 +1313,7 @@ Rectangle {
                                 readonly property var seasonModel: controller && controller.up ? controller.up.upSeasonModel() : null
                                 visible: !!(seasonModel && seasonModel.loading && seasonModel.count > 0)
                                 height: filterStrip.height
-                                width: seasonLoadingText.implicitWidth + 26
+                                width: seasonLoadingText.implicitWidth + Theme.px(26)
                                 radius: height / 2
                                 color: Theme.bgSecondary
                                 border.color: Theme.withAlpha(Theme.primary, 0.25)
@@ -1279,14 +1347,14 @@ Rectangle {
                     visible: !upPage.upSearchMode && !upPage.upDynamicMode
                     transform: Translate { x: upPage.listModeOffsetX }
                     width: parent.width
-                    height: 135
+                    height: Theme.py(135)
                     anchors.top: filterStrip.bottom
-                    anchors.topMargin: Theme.spacingNormal
-                    spacing: 6
+                    anchors.topMargin: Theme.py(6)
+                    spacing: Theme.spacingNormal
                     model: (upPage.listAttached && !upPage.upSearchMode && !upPage.upDynamicMode && controller)
                            ? controller.up.upVideoModel() : null
-                    leftMargin: 4
-                    rightMargin: 4
+                    leftMargin: Theme.wide ? Theme.spacingLarge : 4
+                    rightMargin: Theme.wide ? Theme.spacingLarge : 4
                     // 反向加载（“上次观看”定位后往前翻）用 _loadingPrevious，正向仍走内置 loadingMore
                     property bool _loadingPrevious: false
                     property int _previousCountBeforeLoad: 0
@@ -1344,11 +1412,11 @@ Rectangle {
                         visible: upVideoList.count === 0
                                  && (!upPage.listAttached || (controller && controller.isLoading) || (upVideoList.model && upVideoList.model.loading))
                         anchors.left: parent.left
-                        anchors.leftMargin: 4
+                        anchors.leftMargin: upVideoList.leftMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: Theme.spacingNormal
                         Repeater {
-                            model: 3
+                            model: Theme.horizontalSkeletonCount
                             Components.VideoCardCompact {
                                 height: upVideoList.height
                                 placeholder: true
@@ -1363,25 +1431,26 @@ Rectangle {
                     id: upDynamicList
                     visible: !upPage.upSearchMode && upPage.upDynamicMode
                     transform: Translate { x: upPage.listModeOffsetX }
-                    width: parent.width
-                    height: 135
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Theme.wide ? Math.min(parent.width - Theme.px(24), 680) : parent.width
+                    height: Theme.py(135)
                     anchors.top: filterStrip.bottom
-                    anchors.topMargin: Theme.spacingNormal
+                    anchors.topMargin: Theme.py(6)
                     orientation: ListView.Vertical
-                    spacing: 5
+                    spacing: Theme.py(5)
                     // 纵向小视口：需覆盖横向默认的 cacheBuffer/displayMargin
-                    cacheBuffer: 360
-                    displayMarginBeginning: 120
+                    cacheBuffer: Theme.py(360)
+                    displayMarginBeginning: Theme.py(120)
                     displayMarginEnd: Theme.listDisplayMargin
                     model: (upPage.listAttached && !upPage.upSearchMode && upPage.upDynamicMode && controller && controller.feed)
                            ? controller.feed.upDynamicModel() : null
-                    leftMargin: 6
-                    rightMargin: 6
+                    leftMargin: Theme.wide ? 0 : 6
+                    rightMargin: Theme.wide ? 0 : 6
                     topMargin: 1
                     bottomMargin: 1
 
                     delegate: Components.DynamicFeedCard {
-                        width: upDynamicList.width - 12
+                        width: upDynamicList.width - upDynamicList.leftMargin - upDynamicList.rightMargin
                         authorName: model.authorName || ""
                         authorFace: model.authorFace || ""
                         pubAction: model.pubAction || ""
@@ -1420,8 +1489,8 @@ Rectangle {
 
                     Components.ListSkeleton {
                         anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
+                        anchors.leftMargin: upDynamicList.leftMargin
+                        anchors.rightMargin: upDynamicList.rightMargin
                         variant: "feed"
                         count: 2
                         visible: upDynamicList.count === 0
@@ -1434,14 +1503,14 @@ Rectangle {
                     visible: upPage.upSearchMode
                     transform: Translate { x: upPage.listModeOffsetX }
                     width: parent.width
-                    height: 135
+                    height: Theme.py(135)
                     anchors.top: videoHeader.bottom
-                    anchors.topMargin: Theme.spacingSmall
-                    spacing: 6
+                    anchors.topMargin: Theme.py(4)
+                    spacing: Theme.spacingNormal
                     model: (upPage.listAttached && upPage.upSearchMode && controller && controller.up)
                            ? controller.up.upSearchVideoModel() : null
-                    leftMargin: 4
-                    rightMargin: 4
+                    leftMargin: Theme.wide ? Theme.spacingLarge : 4
+                    rightMargin: Theme.wide ? Theme.spacingLarge : 4
 
                     delegate: Components.VideoCardCompact {
                         height: upSearchResultList.height
@@ -1468,15 +1537,15 @@ Rectangle {
                                  && upSearchResultList.model.loading
                                  && upSearchResultList.count === 0
                         anchors.left: parent.left
-                        anchors.leftMargin: 4
+                        anchors.leftMargin: upSearchResultList.leftMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: Theme.spacingNormal
                         Repeater {
-                            model: 3
+                            model: Theme.horizontalSkeletonCount
                             Components.VideoCardCompact {
                                 height: upSearchResultList.height
                                 placeholder: true
-                                        titleScale: 0.9
+                                titleScale: 0.9
                                 subScale: 0.85
                             }
                         }
@@ -1542,7 +1611,9 @@ Rectangle {
                     color: Theme.textTertiary
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: upVideoList.bottom
-                    anchors.topMargin: 6
+                    anchors.topMargin: Theme.py(6)
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSmall
                 }
 
                 Text {
@@ -1556,7 +1627,7 @@ Rectangle {
                     color: Theme.textTertiary
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: upDynamicList.bottom
-                    anchors.topMargin: 6
+                    anchors.topMargin: Theme.py(6)
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSmall
                 }
@@ -1572,7 +1643,7 @@ Rectangle {
                     color: Theme.textTertiary
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: upSearchResultList.bottom
-                    anchors.topMargin: 6
+                    anchors.topMargin: Theme.py(6)
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSmall
                 }
@@ -1608,20 +1679,21 @@ Rectangle {
 
         Column {
             width: parent.width
-            spacing: Theme.spacingLarge
+            spacing: Theme.py(12)
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            anchors.topMargin: Theme.spacingLarge
+            anchors.topMargin: Theme.py(10)
 
             Row {
                 width: parent.width - Theme.spacingLarge * 2
-                height: 64
+                height: Theme.py(64)
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: Theme.spacingLarge
 
                 Canvas {
-                    width: 64
-                    height: 64
+                    id: skAvatar
+                    width: Theme.py(64)
+                    height: Theme.py(64)
                     smooth: true
                     antialiasing: true
                     property int paintToken: upPage.skeletonPaintToken
@@ -1633,9 +1705,10 @@ Rectangle {
                     onPaint: {
                         var ctx = getContext("2d")
                         ctx.clearRect(0, 0, width, height)
+                        var r = Math.min(width, height) / 2
                         ctx.fillStyle = Theme.bgTertiary
                         ctx.beginPath()
-                        ctx.arc(width / 2, height / 2, 31, 0, Math.PI * 2, false)
+                        ctx.arc(width / 2, height / 2, r - 1, 0, Math.PI * 2, false)
                         ctx.fill()
                         ctx.strokeStyle = Theme.withAlpha(Theme.primary, 0.38)
                         ctx.lineWidth = 2
@@ -1643,68 +1716,68 @@ Rectangle {
                         ctx.strokeStyle = Theme.withAlpha(Theme.textSecondary, 0.22)
                         ctx.lineWidth = 2
                         ctx.beginPath()
-                        ctx.arc(32, 25, 8, 0, Math.PI * 2, false)
+                        ctx.arc(width / 2, height * 0.39, r * 0.25, 0, Math.PI * 2, false)
                         ctx.stroke()
                         ctx.beginPath()
-                        ctx.arc(32, 47, 15, Math.PI * 1.05, Math.PI * 1.95, false)
+                        ctx.arc(width / 2, height * 0.73, r * 0.47, Math.PI * 1.05, Math.PI * 1.95, false)
                         ctx.stroke()
                     }
                 }
 
                 Components.SkeletonPill {
-                    width: parent.width - 96
-                    height: 58
+                    width: Math.max(0, parent.width - skAvatar.width - parent.spacing)
+                    height: Theme.py(58)
                     anchors.verticalCenter: parent.verticalCenter
                     paintToken: upPage.skeletonPaintToken
                     // x/w ≤1 为宽度比例，>1 为绝对像素
                     pills: [
-                        { x: 0, y: 4, w: 0.72, h: 12, color: Theme.withAlpha(Theme.textSecondary, 0.22) },
-                        { x: 0.76, y: 4, w: 0.22, h: 12, color: Theme.withAlpha(Theme.primary, 0.16) },
-                        { x: 0, y: 30, w: 40, h: 18, color: Theme.withAlpha(Theme.primary, 0.20) },
-                        { x: 48, y: 30, w: 58, h: 18, color: Theme.withAlpha(Theme.textSecondary, 0.16) }
+                        { x: 0, y: Theme.py(4), w: 0.72, h: Theme.py(12), color: Theme.withAlpha(Theme.textSecondary, 0.22) },
+                        { x: 0.76, y: Theme.py(4), w: 0.22, h: Theme.py(12), color: Theme.withAlpha(Theme.primary, 0.16) },
+                        { x: 0, y: Theme.py(30), w: Theme.px(40), h: Theme.py(18), color: Theme.withAlpha(Theme.primary, 0.20) },
+                        { x: Theme.px(48), y: Theme.py(30), w: Theme.px(58), h: Theme.py(18), color: Theme.withAlpha(Theme.textSecondary, 0.16) }
                     ]
                 }
             }
 
             Rectangle {
                 width: parent.width - Theme.spacingLarge * 2
-                height: 44
+                height: Theme.py(44)
                 anchors.horizontalCenter: parent.horizontalCenter
-                radius: 10
+                radius: Theme.radiusLarge
                 color: Theme.bgSecondary
 
                 Components.SkeletonPill {
                     anchors.fill: parent
                     paintToken: upPage.skeletonPaintToken
                     pills: [
-                        { x: 12, y: 11, w: 0.78, h: 8, color: Theme.withAlpha(Theme.textSecondary, 0.18) },
-                        { x: 12, y: 26, w: 0.46, h: 8, color: Theme.withAlpha(Theme.textSecondary, 0.13) }
+                        { x: Theme.px(12), y: Theme.py(11), w: 0.78, h: Theme.py(8), color: Theme.withAlpha(Theme.textSecondary, 0.18) },
+                        { x: Theme.px(12), y: Theme.py(26), w: 0.46, h: Theme.py(8), color: Theme.withAlpha(Theme.textSecondary, 0.13) }
                     ]
                 }
             }
 
             Components.SkeletonPill {
                 width: parent.width - Theme.spacingLarge * 2
-                height: 32
+                height: Theme.py(32)
                 anchors.horizontalCenter: parent.horizontalCenter
                 paintToken: upPage.skeletonPaintToken
                 pills: [
-                    { x: 0, y: 0, w: 0.26, h: 10, color: Theme.withAlpha(Theme.textPrimary, 0.18) },
-                    { x: 0, y: 18, w: 52, h: 14, color: Theme.withAlpha(Theme.primary, 0.20) },
-                    { x: 60, y: 18, w: 78, h: 14, color: Theme.withAlpha(Theme.textSecondary, 0.14) },
-                    { x: 146, y: 18, w: 68, h: 14, color: Theme.withAlpha(Theme.textSecondary, 0.12) }
+                    { x: 0, y: 0, w: 0.26, h: Theme.py(10), color: Theme.withAlpha(Theme.textPrimary, 0.18) },
+                    { x: 0, y: Theme.py(18), w: Theme.px(52), h: Theme.py(14), color: Theme.withAlpha(Theme.primary, 0.20) },
+                    { x: Theme.px(60), y: Theme.py(18), w: Theme.px(78), h: Theme.py(14), color: Theme.withAlpha(Theme.textSecondary, 0.14) },
+                    { x: Theme.px(146), y: Theme.py(18), w: Theme.px(68), h: Theme.py(14), color: Theme.withAlpha(Theme.textSecondary, 0.12) }
                 ]
             }
 
             Row {
-                width: parent.width
-                height: 135
-                spacing: 6
+                width: parent.width - Theme.spacingLarge * 2
+                height: Theme.py(135)
+                spacing: Theme.spacingNormal
                 anchors.horizontalCenter: parent.horizontalCenter
                 Repeater {
-                    model: 3
+                    model: Theme.horizontalSkeletonCount
                     Components.VideoCardCompact {
-                        height: 135
+                        height: Theme.py(135)
                         placeholder: true
                         titleScale: 0.9
                         subScale: 0.85

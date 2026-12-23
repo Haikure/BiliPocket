@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: userPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -51,7 +51,7 @@ Rectangle {
 
     function playSubViewTransition(forward) {
         subViewTransition.stop()
-        subViewOffsetX = forward ? 12 : -12
+        subViewOffsetX = forward ? Theme.pageShift : -Theme.pageShift
         subViewTransition.from = subViewOffsetX
         subViewTransition.start()
     }
@@ -82,7 +82,7 @@ Rectangle {
     onPageTransitionActiveChanged: syncImagesUnlocked()
 
     function bumpFont(size) {
-        return size + 1
+        return size + Theme.px(1)
     }
 
     function dispatchProfileAction(action) {
@@ -358,9 +358,11 @@ Rectangle {
         }
 
         Components.ListSkeleton {
-            anchors.fill: parent
-            anchors.leftMargin: 8; anchors.rightMargin: 8
-            anchors.topMargin: 2; anchors.bottomMargin: 4
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: Theme.py(2); anchors.bottomMargin: Theme.py(4)
+            width: Theme.wide ? Math.min(parent.width - Theme.px(24), 720) : Math.max(0, parent.width - 16)
             variant: "downloads"
             count: 2
             visible: downloadsViewContainer.visible && downloadsLoader.status !== Loader.Ready
@@ -382,14 +384,18 @@ Rectangle {
                                          ? controller.auth.smsLoginUrl : ""
 
         Row {
+            id: loginRow
             anchors.centerIn: parent
-            width: parent.width - 14
-            spacing: 8
+            width: Theme.wide ? Math.min(parent.width - Theme.px(32), 580) : Math.max(0, parent.width - 14)
+            spacing: Theme.wide ? Theme.px(14) : 8
 
             Rectangle {
                 id: qrCodeCard
                 objectName: "qrCodeCard"
-                width: 128; height: 128; radius: 8
+                readonly property int cardSize: Theme.wide
+                                                ? Math.min(Theme.py(134), Math.max(120, loginArea.height - Theme.py(18)))
+                                                : 128
+                width: cardSize; height: cardSize; radius: Theme.px(8)
                 anchors.verticalCenter: parent.verticalCenter
                 color: "white"
                 scale: qrHit.pressed ? 0.96 : 1.0
@@ -397,7 +403,7 @@ Rectangle {
 
                 Image {
                     id: qrcodeImg
-                    anchors.fill: parent; anchors.margins: 3
+                    anchors.fill: parent; anchors.margins: Theme.px(3)
                     source: userPage.loginImagesActive && controller ? controller.qrcodeUrl : ""
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
@@ -406,11 +412,11 @@ Rectangle {
                 }
                 Column {
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: Theme.py(8)
                     visible: !qrcodeImg.visible
                     Components.Glyph {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: loginArea.qrGenerating ? 36 : 52
+                        width: loginArea.qrGenerating ? Theme.px(36) : Theme.px(52)
                         name: loginArea.qrGenerating ? "loader-circle" : "qr-code"
                         ink: loginArea.qrGenerating ? Theme.primary : Theme.textTertiary
                         spinning: visible && loginArea.qrGenerating
@@ -418,7 +424,7 @@ Rectangle {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: loginArea.qrGenerating ? "正在获取…" : "点击获取二维码"
-                        font.family: Theme.fontFamily; font.pixelSize: 9
+                        font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody
                         color: Theme.bgTertiary
                     }
                 }
@@ -437,21 +443,21 @@ Rectangle {
             }
 
             Column {
-                width: parent.width - 136
+                width: Math.max(0, parent.width - qrCodeCard.width - parent.spacing)
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 5
+                spacing: Theme.py(5)
 
                 Item {
                     width: parent.width
-                    height: 22
+                    height: Theme.py(22)
 
                     Text {
                         anchors.left: parent.left
                         anchors.right: qrRefreshBtn.left
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: Theme.px(6)
                         anchors.verticalCenter: parent.verticalCenter
                         text: "扫码登录"
-                        font.family: Theme.fontFamily; font.pixelSize: 12
+                        font.family: Theme.fontFamily; font.pixelSize: Theme.sp(12)
                         font.weight: Font.Medium
                         color: Theme.bright
                         elide: Text.ElideRight
@@ -461,8 +467,8 @@ Rectangle {
                         id: qrRefreshBtn
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 56; height: 22
-                        icon: "refresh-cw"; iconSize: 11; textSize: 9
+                        width: Theme.px(56); height: Theme.py(22)
+                        icon: "refresh-cw"; iconSize: Theme.px(11); textSize: Theme.fontBody
                         label: controller && controller.qrcodeUrl ? "刷新" : "获取"
                         selected: true
                         onClicked: if (controller) controller.auth.generateQrcode()
@@ -472,7 +478,7 @@ Rectangle {
                 Text {
                     width: parent.width
                     text: "B 站 APP 扫一扫 · 点码放大"
-                    font.family: Theme.fontFamily; font.pixelSize: 9
+                    font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody
                     color: Theme.textSecondary
                     elide: Text.ElideRight
                 }
@@ -480,32 +486,32 @@ Rectangle {
                 Rectangle {
                     objectName: "smsLoginHintCard"
                     width: parent.width
-                    height: 68
-                    radius: 8
+                    height: Theme.py(68)
+                    radius: Theme.px(8)
                     color: smsHintHit.pressed ? Theme.bgCardHover : Theme.bgSecondary
                     border.color: smsHintHit.pressed ? Theme.primaryLight : Theme.accentLine
                     border.width: 1
 
                     Column {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 3
+                        anchors.margins: Theme.px(6)
+                        spacing: Theme.py(3)
 
                         Item {
                             width: parent.width
-                            height: 12
+                            height: Theme.py(12)
 
                             Row {
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 4
+                                spacing: Theme.px(4)
                                 Components.Glyph {
-                                    width: 11; name: "compass"; ink: Theme.primaryLight
+                                    width: Theme.px(11); name: "compass"; ink: Theme.primaryLight
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                                 Text {
                                     text: "浏览器短信登录"
-                                    font.family: Theme.fontFamily; font.pixelSize: 9
+                                    font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody
                                     font.weight: Font.Medium
                                     color: Theme.primaryLight
                                     anchors.verticalCenter: parent.verticalCenter
@@ -516,7 +522,7 @@ Rectangle {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "放大"
-                                font.family: Theme.fontFamily; font.pixelSize: 8
+                                font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
                                 color: Theme.textTertiary
                             }
                         }
@@ -525,7 +531,7 @@ Rectangle {
                             objectName: "smsLoginUrlText"
                             width: parent.width
                             text: loginArea.smsUrl.length > 0 ? loginArea.smsUrl : "正在启动本地短信服务…"
-                            font.family: Theme.fontFamily; font.pixelSize: 9
+                            font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody
                             font.bold: true
                             color: Theme.bright
                             wrapMode: Text.WrapAnywhere
@@ -537,7 +543,7 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: "同 Wi-Fi 下手机浏览器打开"
-                            font.family: Theme.fontFamily; font.pixelSize: 8
+                            font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
                             color: Theme.textTertiary
                             elide: Text.ElideRight
                         }
@@ -572,19 +578,19 @@ Rectangle {
         objectName: "smsLoginSheet"
         z: 96
         open: userPage.smsUrlPopupVisible && loginArea.visible
-        cardWidth: 280
+        cardWidth: Theme.wide ? 420 : Theme.px(280)
         icon: "compass"
         title: "浏览器短信登录"
         onClosed: userPage.smsUrlPopupVisible = false
 
         Column {
             width: parent.width
-            spacing: 7
+            spacing: Theme.py(7)
 
             Rectangle {
                 width: parent.width
-                height: smsSheetUrlText.implicitHeight + 12
-                radius: 8
+                height: smsSheetUrlText.implicitHeight + Theme.py(12)
+                radius: Theme.px(8)
                 color: Theme.bgTertiary
                 border.color: Theme.accentLine
                 border.width: 1
@@ -593,11 +599,11 @@ Rectangle {
                     id: smsSheetUrlText
                     anchors.left: parent.left; anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                    anchors.leftMargin: Theme.px(8); anchors.rightMargin: Theme.px(8)
                     text: loginArea.smsUrl.length > 0 ? loginArea.smsUrl : "本地短信登录服务未就绪"
                     color: Theme.bright
                     font.family: Theme.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fontMedium
                     font.bold: true
                     wrapMode: Text.WrapAnywhere
                     horizontalAlignment: Text.AlignHCenter
@@ -609,15 +615,15 @@ Rectangle {
                 text: "1. 手机与词典笔连接同一 Wi-Fi\n2. 在手机浏览器输入上方网址完成短信登录"
                 color: Theme.textSecondary
                 font.family: Theme.fontFamily
-                font.pixelSize: 9
+                font.pixelSize: Theme.fontBody
                 lineHeight: 1.35
                 wrapMode: Text.Wrap
             }
 
             Components.Action {
                 anchors.right: parent.right
-                width: 88; height: 24
-                icon: "refresh-cw"; iconSize: 11; textSize: 9
+                width: Theme.px(88); height: Theme.py(24)
+                icon: "refresh-cw"; iconSize: Theme.px(11); textSize: Theme.fontBody
                 label: "刷新地址"
                 onClicked: if (controller && controller.auth) controller.auth.refreshSmsLoginUrl()
             }
@@ -652,10 +658,10 @@ Rectangle {
         Rectangle {
             id: qrZoomCard
             objectName: "qrZoomCard"
-            readonly property int qrSize: Math.min(parent.width - 16, parent.height - 10)
+            readonly property int qrSize: Math.min(parent.width - Theme.px(16), parent.height - Theme.py(10))
             width: qrSize
             height: qrSize
-            radius: 8
+            radius: Theme.px(8)
             color: "white"
             anchors.centerIn: parent
             scale: qrZoomOverlay.active ? 1.0 : 0.92
@@ -669,7 +675,7 @@ Rectangle {
             Image {
                 id: zoomQrcodeImg
                 anchors.fill: parent
-                anchors.margins: 2
+                anchors.margins: Theme.px(2)
                 source: qrZoomOverlay.visible && userPage.loginImagesActive && controller ? controller.qrcodeUrl : ""
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
@@ -681,18 +687,18 @@ Rectangle {
             objectName: "qrZoomCloseButton"
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 6
-            anchors.rightMargin: 8
-            width: 26
-            height: 26
-            radius: 8
+            anchors.topMargin: Theme.py(6)
+            anchors.rightMargin: Theme.px(8)
+            width: Theme.px(26)
+            height: Theme.py(26)
+            radius: Theme.px(8)
             color: qrZoomCloseHit.pressed ? Theme.border : Theme.bgSecondary
             border.color: Theme.borderLight
             border.width: 1
 
             Components.Glyph {
                 anchors.centerIn: parent
-                width: 13
+                width: Theme.px(13)
                 name: "x"
                 ink: Theme.textPrimary
             }
@@ -700,7 +706,7 @@ Rectangle {
             MouseArea {
                 id: qrZoomCloseHit
                 anchors.fill: parent
-                anchors.margins: -4
+                anchors.margins: -Theme.px(4)
                 onClicked: userPage.qrZoomVisible = false
             }
         }
@@ -748,15 +754,19 @@ Rectangle {
 
                         ListView {
                             id: favList
-                            anchors.fill: parent
-                            anchors.margins: Theme.spacingSmall
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.topMargin: Theme.spacingSmall
+                            anchors.bottomMargin: Theme.spacingSmall
+                            width: Theme.wide ? Math.min(parent.width - Theme.px(24), 680) : Math.max(0, parent.width - Theme.spacingSmall * 2)
                             model: controller ? controller.favorite.favoriteFolderModel() : null
                             spacing: Theme.spacingSmall
                             clip: true
 
                             delegate: Rectangle {
-                                width: parent.width
-                                height: 54
+                                width: favList.width
+                                height: Theme.py(54)
                                 radius: Theme.radiusMedium
                                 color: Theme.bgSecondary
                                 border.color: Theme.withAlpha(Theme.primary, 0.15)
@@ -764,19 +774,21 @@ Rectangle {
 
                                 Row {
                                     anchors.fill: parent
-                                    anchors.margins: 6
-                                    spacing: 8
+                                    anchors.margins: Theme.px(6)
+                                    spacing: Theme.px(8)
 
                                     Rectangle {
-                                        width: 72
+                                        id: folderCoverBox
+                                        width: Theme.px(72)
                                         height: parent.height - 2
+                                        anchors.verticalCenter: parent.verticalCenter
                                         radius: Theme.radiusSmall
                                         color: Theme.bgTertiary
                                         clip: true
 
                                         Image {
                                             anchors.fill: parent
-                                            sourceSize: Qt.size(144, 104)
+                                            sourceSize: Theme.wide ? Qt.size(216, 144) : Qt.size(144, 104)
                                             source: model.cover && userPage.favoriteFolderImagesActive ? "image://bili/" + encodeURIComponent(model.cover) : ""
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
@@ -784,11 +796,12 @@ Rectangle {
                                     }
 
                                     Column {
-                                        width: parent.width - 90
-                                        spacing: 4
+                                        width: Math.max(0, parent.width - folderCoverBox.width - parent.spacing)
+                                        spacing: Theme.py(4)
                                         anchors.verticalCenter: parent.verticalCenter
 
                                         Text {
+                                            width: parent.width
                                             text: model.title || ""
                                             color: Theme.textPrimary
                                             font.family: Theme.fontFamily
@@ -817,6 +830,8 @@ Rectangle {
                             visible: favList.count === 0 && controller && !controller.isLoading && !(favList.model && favList.model.loading)
                             text: "暂无收藏夹"
                             color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontBody
                             anchors.centerIn: parent
                         }
                     }
@@ -824,8 +839,12 @@ Rectangle {
             }
 
             Components.ListSkeleton {
-                anchors.fill: parent
-                anchors.margins: Theme.spacingSmall
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: Theme.spacingSmall
+                anchors.bottomMargin: Theme.spacingSmall
+                width: Theme.wide ? Math.min(parent.width - Theme.px(24), 680) : Math.max(0, parent.width - Theme.spacingSmall * 2)
                 variant: "folder"
                 count: 2
                 readonly property var folderModel: controller && controller.favorite ? controller.favorite.favoriteFolderModel() : null
@@ -948,6 +967,8 @@ Rectangle {
                             visible: recentList.count === 0 && !(recentList.model && recentList.model.loading) && !(controller && controller.isLoading)
                             text: userPage.recentHistorySearchMode ? "未找到相关历史" : "暂无最近观看"
                             color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontBody
                             anchors.centerIn: parent
                         }
 
@@ -955,11 +976,11 @@ Rectangle {
                             visible: userPage.recentHistorySearchMode
                             anchors.top: parent.top
                             anchors.right: parent.right
-                            anchors.topMargin: 4
-                            anchors.rightMargin: 6
-                            width: Math.min(parent.width - 12, searchLabel.implicitWidth + 42)
-                            height: 22
-                            radius: 11
+                            anchors.topMargin: Theme.py(4)
+                            anchors.rightMargin: Theme.px(6)
+                            width: Math.min(parent.width - Theme.px(12), searchLabel.implicitWidth + Theme.px(36))
+                            height: Theme.py(22)
+                            radius: height / 2
                             color: Theme.withAlpha(Theme.primary, 0.16)
                             border.color: Theme.withAlpha(Theme.primary, 0.45)
                             z: 20
@@ -967,19 +988,23 @@ Rectangle {
                             Text {
                                 id: searchLabel
                                 anchors.left: parent.left
-                                anchors.leftMargin: 8
+                                anchors.leftMargin: Theme.px(8)
+                                anchors.right: searchClearGlyph.left
+                                anchors.rightMargin: Theme.px(4)
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "搜索：" + userPage.recentHistoryKeyword
                                 color: Theme.primary
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSmall
                                 elide: Text.ElideRight
-                                width: parent.width - 32
                             }
 
                             Components.Glyph {
-                                anchors.centerIn: parent
-                                width: 13; name: "x"; ink: Theme.textSecondary
+                                id: searchClearGlyph
+                                anchors.right: parent.right
+                                anchors.rightMargin: Theme.px(7)
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Theme.px(12); name: "x"; ink: Theme.textSecondary
                             }
 
                             MouseArea {
@@ -1024,9 +1049,9 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.spacingMedium
                 Repeater {
-                    model: 3
+                    model: Theme.horizontalSkeletonCount
                     Components.VideoCardCompact {
-                        height: Math.max(80, recentHistoryView.height - Theme.spacingSmall * 2)
+                        height: Math.max(Theme.py(80), recentHistoryView.height - Theme.spacingSmall * 2)
                         placeholder: true
                     }
                 }
@@ -1059,8 +1084,9 @@ Rectangle {
             }
 
             Components.ListSkeleton {
-                anchors.fill: parent
-                anchors.margins: 6
+                anchors.centerIn: parent
+                width: Theme.wide ? Math.min(parent.width - Theme.px(24), 720) : Math.max(0, parent.width - 12)
+                height: Math.max(0, parent.height - Theme.py(12))
                 variant: userPage.favView === 4 ? "settingsGrid" : "settingsList"
                 count: userPage.favView === 4 ? 4 : 3
                 visible: settingsViewContainer.visible && settingsLoader.status !== Loader.Ready
@@ -1115,6 +1141,8 @@ Rectangle {
                             visible: favItems.count === 0 && controller && !controller.isLoading && !(favItems.model && favItems.model.loading)
                             text: "收藏夹为空"
                             color: Theme.textTertiary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontBody
                             anchors.centerIn: parent
                         }
                     }
@@ -1130,9 +1158,9 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.spacingMedium
                 Repeater {
-                    model: 3
+                    model: Theme.horizontalSkeletonCount
                     Components.VideoCardCompact {
-                        height: Math.max(80, favDetailView.height - Theme.spacingSmall * 2)
+                        height: Math.max(Theme.py(80), favDetailView.height - Theme.spacingSmall * 2)
                         placeholder: true
                     }
                 }

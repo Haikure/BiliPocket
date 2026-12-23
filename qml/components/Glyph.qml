@@ -16,7 +16,7 @@ Image {
     readonly property bool arcIcon: name === "loader-circle"
     readonly property real arcSweep: Math.max(10, arcHead - arcTail)
 
-    width: 18
+    width: Theme.px(18)
     height: width
     visible: name.length > 0
     smooth: true

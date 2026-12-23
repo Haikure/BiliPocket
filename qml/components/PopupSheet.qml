@@ -15,11 +15,11 @@ Item {
     property bool showHeader: title.length > 0 || subtitle.length > 0 || icon.length > 0 || showClose
     property bool showClose: true
     property bool closeOnBackdrop: true
-    property int cardWidth: 218
+    property int cardWidth: Theme.px(218)
     property int cardHeight: -1
-    property int maxCardHeight: Math.max(92, height - 16)
-    property int contentPadding: 10
-    property int headerSpacing: 7
+    property int maxCardHeight: Math.max(Theme.py(92), height - Theme.py(16))
+    property int contentPadding: Theme.px(10)
+    property int headerSpacing: Theme.py(7)
 
     default property alias contentData: bodySlot.data
 
@@ -29,7 +29,7 @@ Item {
     property real _backdropOpacity: 0
     property real _cardOpacity: 0
     property real _cardScale: 0.93
-    property real _cardY: 6
+    property real _cardY: Theme.py(6)
 
     readonly property bool showing: open || enterAnim.running || exitAnim.running || _backdropOpacity > 0.001
     visible: showing
@@ -47,7 +47,7 @@ Item {
             exitAnim.stop()
             if (_cardOpacity <= 0.01) {
                 _cardScale = 0.93
-                _cardY = 6
+                _cardY = Theme.py(6)
             }
             enterAnim.restart()
         } else {
@@ -58,7 +58,7 @@ Item {
                 _backdropOpacity = 0
                 _cardOpacity = 0
                 _cardScale = 0.93
-                _cardY = 6
+                _cardY = Theme.py(6)
             }
         }
     }
@@ -112,7 +112,7 @@ Item {
         }
         NumberAnimation {
             target: sheet; property: "_cardY"
-            to: 4; duration: 135
+            to: Theme.py(4); duration: 135
             easing.type: Easing.InQuad
         }
     }
@@ -141,7 +141,7 @@ Item {
         id: card
         objectName: "popupCard"
         anchors.centerIn: parent
-        width: Math.max(120, Math.min(sheet.cardWidth, Math.max(120, sheet.width - 20)))
+        width: Math.max(Theme.px(120), Math.min(sheet.cardWidth, Math.max(Theme.px(120), sheet.width - Theme.px(20))))
         readonly property real headerBlockHeight: headerBar.visible ? (headerBar.height + sheet.headerSpacing) : 0
         readonly property real autoHeight: sheet.contentPadding * 2 + headerBlockHeight + bodySlot.childrenRect.height
         height: Math.min(sheet.maxCardHeight, sheet.cardHeight > 0 ? sheet.cardHeight : autoHeight)
@@ -170,20 +170,20 @@ Item {
             anchors.topMargin: sheet.contentPadding - 1
             anchors.leftMargin: sheet.contentPadding
             anchors.rightMargin: sheet.contentPadding - 2
-            height: visible ? 20 : 0
+            height: visible ? Theme.py(20) : 0
 
             Row {
                 id: titleRow
                 anchors.left: parent.left
                 anchors.right: closeBtn.visible ? closeBtn.left : parent.right
-                anchors.rightMargin: closeBtn.visible ? 6 : 0
+                anchors.rightMargin: closeBtn.visible ? Theme.px(6) : 0
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 5
+                spacing: Theme.px(5)
 
                 Glyph {
                     id: headerGlyph
                     visible: sheet.icon.length > 0
-                    width: 14
+                    width: Theme.py(14)
                     name: sheet.icon
                     ink: sheet.iconInk
                     anchors.verticalCenter: parent.verticalCenter
@@ -208,12 +208,12 @@ Item {
                 Rectangle {
                     id: subtitlePill
                     visible: sheet.subtitle.length > 0
-                    height: 16
-                    width: Math.min(subtitleLabel.implicitWidth + 10,
-                                    Math.max(32, titleRow.width
+                    height: Theme.py(16)
+                    width: Math.min(subtitleLabel.implicitWidth + Theme.px(10),
+                                    Math.max(Theme.px(32), titleRow.width
                                              - (headerGlyph.visible ? headerGlyph.width + titleRow.spacing : 0)
                                              - (titleLabel.visible ? titleLabel.width + titleRow.spacing : 0)))
-                    radius: 8
+                    radius: height / 2
                     color: Theme.accentTint
                     border.color: Theme.accentLine
                     border.width: 1
@@ -222,7 +222,7 @@ Item {
                     Text {
                         id: subtitleLabel
                         anchors.centerIn: parent
-                        width: parent.width - 8
+                        width: parent.width - Theme.px(8)
                         text: sheet.subtitle
                         color: Theme.primaryLight
                         font.family: Theme.fontFamily
@@ -239,9 +239,9 @@ Item {
                 visible: sheet.showClose
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 22
-                height: 22
-                radius: 7
+                width: Theme.py(22)
+                height: Theme.py(22)
+                radius: Theme.px(7)
                 color: closeHit.pressed ? Theme.border : "transparent"
                 scale: closeHit.pressed ? 0.9 : 1.0
                 Behavior on color { ColorAnimation { duration: 95 } }
@@ -249,7 +249,7 @@ Item {
 
                 Glyph {
                     anchors.centerIn: parent
-                    width: 13
+                    width: Theme.py(13)
                     name: "x"
                     ink: closeHit.pressed ? Theme.bright : Theme.textSecondary
                 }
@@ -257,7 +257,7 @@ Item {
                 MouseArea {
                     id: closeHit
                     anchors.fill: parent
-                    anchors.margins: -4
+                    anchors.margins: -Theme.px(4)
                     enabled: sheet.open
                     Accessible.role: Accessible.Button
                     Accessible.name: "关闭弹窗"
@@ -270,7 +270,7 @@ Item {
             id: headerDivider
             visible: headerBar.visible
             anchors.top: headerBar.bottom
-            anchors.topMargin: 3
+            anchors.topMargin: Theme.py(3)
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: sheet.contentPadding

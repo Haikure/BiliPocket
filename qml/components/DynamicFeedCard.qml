@@ -4,8 +4,8 @@ import "../js/ImageUrl.js" as ImageUrl
 
 Item {
     id: card
-    width: 304
-    height: Math.max(76, Math.min(108, contentColumn.implicitHeight + 14))
+    width: Theme.px(304)
+    height: Math.max(Theme.py(76), Math.min(Theme.py(116), contentColumn.implicitHeight + Theme.py(14)))
 
     property string authorName: ""
     property string authorFace: ""
@@ -148,7 +148,7 @@ Item {
     Rectangle {
         id: bg
         anchors.fill: parent
-        radius: 9
+        radius: Theme.px(9)
         color: cardArea.pressed && card.clickable ? Theme.bgCardHover : Theme.bgCard
         border.width: 1
         border.color: Theme.border
@@ -159,23 +159,25 @@ Item {
         Column {
             id: contentColumn
             anchors.fill: parent
-            anchors.margins: 6
-            spacing: 3
+            anchors.margins: Theme.px(6)
+            spacing: Theme.py(3)
 
             Row {
                 width: parent.width
-                height: 15
-                spacing: 4
+                height: Theme.py(15)
+                spacing: Theme.px(4)
 
                 Rectangle {
-                    width: 14
-                    height: 14
-                    radius: 7
+                    id: avatarBox
+                    width: Theme.py(14)
+                    height: Theme.py(14)
+                    radius: height / 2
+                    anchors.verticalCenter: parent.verticalCenter
                     color: Theme.bgTertiary
                     clip: true
                     Glyph {
                         anchors.centerIn: parent
-                        width: 10; name: "user-round"; ink: Theme.textTertiary
+                        width: Theme.py(10); name: "user-round"; ink: Theme.textTertiary
                         visible: avatarImage.status !== Image.Ready
                     }
                     Image {
@@ -191,7 +193,7 @@ Item {
                 }
 
                 Text {
-                    width: Math.max(50, parent.width - 112)
+                    width: Math.max(Theme.px(50), parent.width - avatarBox.width - pubTimeLabel.width - parent.spacing * 2)
                     anchors.verticalCenter: parent.verticalCenter
                     text: card.authorName || "动态"
                     color: Theme.textPrimary
@@ -203,7 +205,8 @@ Item {
                 }
 
                 Text {
-                    width: 88
+                    id: pubTimeLabel
+                    width: Theme.wide ? Theme.px(120) : Theme.px(88)
                     anchors.verticalCenter: parent.verticalCenter
                     text: (card.pubAction ? card.pubAction + " · " : "") + card.pubTime
                     color: Theme.textTertiary
@@ -217,11 +220,11 @@ Item {
 
             Row {
                 width: parent.width
-                spacing: 5
+                spacing: Theme.px(5)
 
                 Column {
                     width: parent.width - (mediaBox.visible ? mediaBox.width + parent.spacing : 0)
-                    spacing: 3
+                    spacing: Theme.py(3)
 
                     Text {
                         width: parent.width
@@ -229,7 +232,7 @@ Item {
                         color: Theme.textPrimary
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontNormal
-                        lineHeight: 1.0
+                        lineHeight: 1.08
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -238,7 +241,7 @@ Item {
                     Rectangle {
                         visible: card.isForward && (card.origSummary.length > 0 || card.origTitle.length > 0)
                         width: parent.width
-                        height: 18
+                        height: Theme.py(18)
                         radius: Theme.radiusSmall
                         color: Theme.withAlpha(Theme.bgTertiary, 0.72)
                         border.width: 1
@@ -246,13 +249,13 @@ Item {
 
                         Row {
                             anchors.fill: parent
-                            anchors.margins: 3
-                            spacing: 4
+                            anchors.margins: Theme.py(3)
+                            spacing: Theme.px(4)
                             Rectangle {
                                 visible: card.origCover.length > 0
-                                width: 12
-                                height: 12
-                                radius: 3
+                                width: Theme.py(12)
+                                height: Theme.py(12)
+                                radius: Theme.px(3)
                                 color: Theme.bgSecondary
                                 clip: true
                                 Image {
@@ -264,7 +267,7 @@ Item {
                                 }
                             }
                             Text {
-                                width: parent.width - (card.origCover.length > 0 ? 18 : 0)
+                                width: parent.width - (card.origCover.length > 0 ? Theme.py(12) + parent.spacing : 0)
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: card.origTitle || card.origSummary
                                 color: Theme.textSecondary
@@ -278,8 +281,8 @@ Item {
 
                     Row {
                         width: parent.width
-                        height: 12
-                        spacing: 8
+                        height: Theme.py(12)
+                        spacing: Theme.px(8)
                         Repeater {
                             model: [
                                 { icon: "share-2", count: card.repostCountText },
@@ -287,8 +290,8 @@ Item {
                                 { icon: "thumbs-up", count: card.likeCountText }
                             ]
                             Row {
-                                spacing: 3
-                                Glyph { width: 10; name: modelData.icon; ink: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
+                                spacing: Theme.px(3)
+                                Glyph { width: Theme.py(10); name: modelData.icon; ink: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
                                 Text {
                                     text: modelData.count; color: Theme.textTertiary
                                     font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
@@ -302,8 +305,8 @@ Item {
                 Rectangle {
                     id: mediaBox
                     visible: card.majorCover.length > 0 || (card.pictures && card.pictures.length > 0)
-                    width: card.isVideo ? 72 : 58
-                    height: card.isVideo ? 42 : 38
+                    width: card.isVideo ? Theme.px(72) : Theme.px(58)
+                    height: card.isVideo ? Theme.py(42) : Theme.py(38)
                     radius: Theme.radiusSmall
                     color: Theme.bgTertiary
                     clip: true
@@ -344,10 +347,10 @@ Item {
                         visible: card.isVideo && card.majorDurationText.length > 0
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.margins: 2
-                        width: durationText.implicitWidth + 6
-                        height: 12
-                        radius: 3
+                        anchors.margins: Theme.px(2)
+                        width: durationText.implicitWidth + Theme.px(6)
+                        height: Theme.py(12)
+                        radius: Theme.px(3)
                         color: "#CC000000"
                         Text {
                             id: durationText
@@ -364,10 +367,10 @@ Item {
                         visible: !card.isVideo && card.typeLabel.length > 0
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        anchors.margins: 2
-                        width: typeText.implicitWidth + 6
-                        height: 12
-                        radius: 3
+                        anchors.margins: Theme.px(2)
+                        width: typeText.implicitWidth + Theme.px(6)
+                        height: Theme.py(12)
+                        radius: Theme.px(3)
                         color: Theme.withAlpha(card.isLive ? Theme.accent : Theme.primary, 0.88)
                         Text {
                             id: typeText

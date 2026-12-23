@@ -5,10 +5,22 @@ import "components" as Components
 
 Rectangle {
     id: root
-    width: 320
-    height: 170
+    width: parent && parent.width > 0 ? parent.width : Theme.designW
+    height: parent && parent.height > 0 ? parent.height : Theme.designH
     color: Theme.bgPrimary
     clip: true
+
+    property bool _metricsReady: false
+    function syncThemeMetrics() {
+        var w = width > 0 ? width : Theme.designW
+        var h = height > 0 ? height : Theme.designH
+        if (Theme.screenW !== w) Theme.screenW = w
+        if (Theme.screenH !== h) Theme.screenH = h
+        var nextScale = Math.max(0.5, h / Theme.designH)
+        if (Math.abs(Theme.s - nextScale) > 0.0001) Theme.s = nextScale
+    }
+    onWidthChanged: if (_metricsReady) syncThemeMetrics()
+    onHeightChanged: if (_metricsReady) syncThemeMetrics()
 
     signal backButtonClicked()
 
@@ -440,12 +452,12 @@ Rectangle {
             id: pageTransition
             ScriptAction {
                 script: {
-                    pageTranslate.x = 12
+                    pageTranslate.x = Theme.pageShift
                 }
             }
             NumberAnimation {
                 target: pageTranslate; property: "x"
-                from: 12; to: 0; duration: Theme.animNormal
+                from: Theme.pageShift; to: 0; duration: Theme.animNormal
                 easing.type: Easing.OutCubic
             }
             onFinished: {
@@ -458,12 +470,12 @@ Rectangle {
             id: pageTransitionBack
             ScriptAction {
                 script: {
-                    pageTranslate.x = -12
+                    pageTranslate.x = -Theme.pageShift
                 }
             }
             NumberAnimation {
                 target: pageTranslate; property: "x"
-                from: -12; to: 0; duration: Theme.animNormal
+                from: -Theme.pageShift; to: 0; duration: Theme.animNormal
                 easing.type: Easing.OutCubic
             }
             onFinished: {
@@ -973,6 +985,9 @@ Rectangle {
     }
 
     Component.onCompleted: {
-        console.log("=== BiliPlugin Loaded ===", width, "x", height);
+        _metricsReady = true
+        syncThemeMetrics()
+        console.log("=== BiliPlugin Loaded ===", width, "x", height,
+                    "scale=", Theme.s, "sv=", Theme.sv, "wide=", Theme.wide);
     }
 }

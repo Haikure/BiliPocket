@@ -6,8 +6,8 @@ import ".."
 
 Rectangle {
     id: weeklyPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -72,7 +72,7 @@ Rectangle {
     Rectangle {
         id: episodeBar
         width: parent.width
-        height: 28
+        height: Theme.py(28)
         anchors.top: titleBar.bottom
         color: "transparent"
 
@@ -90,9 +90,9 @@ Rectangle {
             delegate: Rectangle {
                 readonly property int epNumber: Number(modelData.number || 0)
                 readonly property bool selected: !!(feedMod && feedMod.currentWeeklyNumber === epNumber)
-                width: Math.min(156, epLabel.implicitWidth + 14)
-                height: 22
-                radius: 7
+                width: Math.min(Theme.wide ? Theme.px(210) : Theme.px(156), epLabel.implicitWidth + Theme.px(14))
+                height: Theme.py(22)
+                radius: Theme.px(7)
                 anchors.verticalCenter: parent.verticalCenter
                 color: selected
                        ? Theme.accentTint
@@ -105,12 +105,12 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 7
-                    anchors.rightMargin: 7
+                    anchors.leftMargin: Theme.px(7)
+                    anchors.rightMargin: Theme.px(7)
                     text: "第" + parent.epNumber + "期" + (modelData.subject ? " · " + modelData.subject : "")
                     color: parent.selected ? Theme.primaryLight : Theme.textSecondary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontNormal
                     font.bold: parent.selected
                     elide: Text.ElideRight
                 }
@@ -118,7 +118,7 @@ Rectangle {
                 MouseArea {
                     id: epArea
                     anchors.fill: parent
-                    anchors.margins: -2
+                    anchors.margins: -Theme.px(2)
                     onClicked: {
                         if (!controller || !controller.feed || parent.epNumber <= 0) return
                         if (parent.selected) return
@@ -139,9 +139,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.spacingSmall
             Repeater {
-                model: 3
+                model: Theme.wide ? 6 : 3
                 Rectangle {
-                    width: 84; height: 18; radius: 7
+                    width: Theme.px(84); height: Theme.py(18); radius: Theme.px(7)
                     color: Theme.bgSecondary
                 }
             }
@@ -163,7 +163,7 @@ Rectangle {
         anchors.leftMargin: Theme.spacingSmall
         anchors.rightMargin: Theme.spacingSmall
         anchors.topMargin: Theme.spacingSmall
-        anchors.bottomMargin: Math.max(0, Theme.spacingSmall - 3)
+        anchors.bottomMargin: Math.max(0, Theme.spacingSmall - Theme.py(3))
         model: weeklyPage.weeklyVideoModel
         orientation: ListView.Horizontal
         spacing: Theme.spacingMedium
@@ -195,11 +195,11 @@ Rectangle {
         Row {
             visible: weeklyList.count === 0 && (!initialWeeklyRequested || weeklyPage.isBusy)
             anchors.left: parent.left
-            anchors.leftMargin: 2
+            anchors.leftMargin: Theme.px(2)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.spacingMedium
             Repeater {
-                model: 3
+                model: Theme.horizontalSkeletonCount
                 Components.VideoCardCompact {
                     height: weeklyList.height
                     placeholder: true
@@ -218,7 +218,7 @@ Rectangle {
             spacing: Theme.spacingSmall
 
             Components.Glyph {
-                width: 20
+                width: Theme.px(20)
                 name: "flame"
                 ink: Theme.primaryLight
                 anchors.horizontalCenter: parent.horizontalCenter

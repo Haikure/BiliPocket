@@ -6,15 +6,15 @@ Column {
     property string icon: "inbox"
     property string title: "暂无内容"
     property string detail: ""
-    width: parent ? Math.max(0, Math.min(parent.width - 24, 260)) : 200
-    spacing: 6
-    Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 24; name: state.icon; ink: Theme.textTertiary }
+    width: parent ? Math.max(0, Math.min(parent.width - Theme.px(24), Theme.px(260))) : Theme.px(200)
+    spacing: Theme.py(6)
+    Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: Theme.px(24); name: state.icon; ink: Theme.textTertiary }
     Text {
         width: parent.width
         text: state.title
         color: Theme.textPrimary
         font.family: Theme.fontFamily
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontMedium
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
     }
@@ -24,7 +24,7 @@ Column {
         text: state.detail
         color: Theme.textTertiary
         font.family: Theme.fontFamily
-        font.pixelSize: 10
+        font.pixelSize: Theme.fontNormal
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
     }

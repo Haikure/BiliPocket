@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: dynamicPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
     clip: true
 
@@ -95,15 +95,15 @@ Rectangle {
     Components.TitleBar {
         id: titleBar
         title: "关注动态"
-        titleRightReserve: 76
+        titleRightReserve: Theme.px(76)
         onBackClicked: dynamicPage.backClicked()
         onHomeClicked: dynamicPage.homeRequested()
     }
     Components.Action {
-        anchors.right: parent.right; anchors.rightMargin: 40
+        anchors.right: parent.right; anchors.rightMargin: Theme.px(40)
         anchors.verticalCenter: titleBar.verticalCenter
-        width: 28; height: 26; z: titleBar.z + 1
-        icon: "refresh-cw"; iconSize: 15; flat: true
+        width: Theme.px(28); height: Math.max(Theme.py(24), titleBar.height - 2); z: titleBar.z + 1
+        icon: "refresh-cw"; iconSize: Theme.py(15); flat: true
         enabled: !(dynamicModel && dynamicModel.loading)
         Accessible.name: "刷新动态"
         onClicked: dynamicPage.requestInitial(true)
@@ -112,18 +112,16 @@ Rectangle {
         id: dynamicList
         anchors.top: titleBar.bottom
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 8
-        anchors.rightMargin: 8
-        anchors.topMargin: 4
-        anchors.bottomMargin: 4
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Theme.readableW
+        anchors.topMargin: Theme.py(4)
+        anchors.bottomMargin: Theme.py(4)
         model: dynamicPage.dynamicModelAttached ? dynamicModel : null
         orientation: ListView.Vertical
-        spacing: 5
+        spacing: Theme.py(5)
         // 纵向流：cacheBuffer/displayMargin 需覆盖横向默认值
-        cacheBuffer: 360
-        displayMarginBeginning: 120
+        cacheBuffer: Theme.py(360)
+        displayMarginBeginning: Theme.py(120)
         displayMarginEnd: Theme.listDisplayMargin
 
 
@@ -163,7 +161,7 @@ Rectangle {
 
         footer: Item {
             width: dynamicList.width
-            height: (dynamicModel && dynamicModel.count > 0) ? 22 : 2
+            height: (dynamicModel && dynamicModel.count > 0) ? Theme.py(22) : 2
             Text {
                 anchors.centerIn: parent
                 visible: dynamicModel && dynamicModel.count > 0
@@ -194,8 +192,8 @@ Rectangle {
     Column {
         visible: dynamicModel && dynamicModel.count === 0 && !dynamicModel.loading && initialRequested
         anchors.centerIn: dynamicList
-        width: parent.width - 32
-        spacing: 7
+        width: Math.min(dynamicList.width - Theme.px(16), Theme.px(288))
+        spacing: Theme.py(7)
         Components.EmptyState {
             anchors.horizontalCenter: parent.horizontalCenter
             icon: "activity"
@@ -204,7 +202,7 @@ Rectangle {
         }
         Components.Action {
             anchors.horizontalCenter: parent.horizontalCenter
-            label: "重新加载"; icon: "refresh-cw"; textSize: 10
+            label: "重新加载"; icon: "refresh-cw"; textSize: Theme.fontNormal
             onClicked: dynamicPage.requestInitial(true)
         }
     }

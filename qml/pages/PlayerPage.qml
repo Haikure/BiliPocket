@@ -9,8 +9,8 @@ import ".."
 
 Rectangle {
     id: playerPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: "#000000"
 
     property var controller: null
@@ -135,9 +135,9 @@ Rectangle {
         if (controller) controller.playback.cancelEmbeddedPlayback()
     }
 
-    readonly property int btnSize: 36
-    readonly property int iconSize: 20
-    readonly property int barHeight: 36
+    readonly property int btnSize: Theme.px(36)
+    readonly property int iconSize: Theme.px(20)
+    readonly property int barHeight: Theme.py(36)
     readonly property color accentColor: Theme.primary
 
     Connections {
@@ -225,7 +225,7 @@ Rectangle {
         Image {
             anchors.fill: parent
             source: !localMode && controller && controller.videoPic
-                    ? "image://bili/size/640x320/" + encodeURIComponent(controller.videoPic)
+                    ? (Theme.wide ? "image://bili/size/800x400/" : "image://bili/size/640x320/") + encodeURIComponent(controller.videoPic)
                     : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -255,7 +255,7 @@ Rectangle {
                 })
                 item.coverSource = Qt.binding(function() {
                     return !playerPage.localMode && controller && controller.videoPic
-                            ? "image://bili/size/640x320/" + encodeURIComponent(controller.videoPic) : ""
+                            ? (Theme.wide ? "image://bili/size/800x400/" : "image://bili/size/640x320/") + encodeURIComponent(controller.videoPic) : ""
                 })
                 item.showCover = Qt.binding(function() {
                     return !playerPage.playbackStarted
@@ -286,7 +286,7 @@ Rectangle {
             text: controller ? "点击播放按钮以开始" : "正在初始化..."
             color: "#999999"
             font.family: Theme.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Theme.fontLarge
             horizontalAlignment: Text.AlignHCenter
             lineHeight: 1.4
         }
@@ -294,8 +294,8 @@ Rectangle {
 
     Column {
         anchors.centerIn: parent
-        width: parent.width - 24
-        spacing: 4
+        width: Math.min(parent.width - Theme.px(24), Theme.contentW)
+        spacing: Theme.py(4)
         z: 30
         visible: playbackError.length > 0
         Text {
@@ -303,25 +303,25 @@ Rectangle {
             text: playbackError
             color: "#ffd2d2"
             font.family: Theme.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontMedium
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
         }
         Rectangle {
-            width: 112
-            height: 28
+            width: Theme.px(112)
+            height: Theme.py(28)
             anchors.horizontalCenter: parent.horizontalCenter
             color: "#333333"
-            radius: 4
+            radius: Theme.px(4)
             visible: embeddedMode
             Text {
                 anchors.centerIn: parent
                 text: "使用外部播放器"
                 color: "white"
                 font.family: Theme.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Theme.fontMedium
             }
             MouseArea {
                 anchors.fill: parent
@@ -370,25 +370,25 @@ Rectangle {
 
         Row {
             anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 10
-            spacing: 8
+            anchors.leftMargin: Theme.px(6)
+            anchors.rightMargin: Theme.px(10)
+            spacing: Theme.px(8)
 
             Item {
                 width: btnSize
-                height: btnSize
+                height: barHeight
                 anchors.verticalCenter: parent.verticalCenter
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 30
-                    height: 26
-                    radius: 4
+                    width: Theme.px(30)
+                    height: Theme.py(26)
+                    radius: Theme.px(4)
                     color: backBtnArea.pressed ? Qt.rgba(1, 1, 1, 0.2) : "transparent"
 
                     Components.Glyph {
                         anchors.centerIn: parent
-                        width: 18; name: "chevron-left"; ink: Theme.textOnPrimary
+                        width: Theme.px(18); name: "chevron-left"; ink: Theme.textOnPrimary
                     }
                 }
 
@@ -406,10 +406,10 @@ Rectangle {
                 text: playerPage.mediaTitle
                 color: "#FFFFFF"
                 font.family: Theme.fontFamily
-                font.pixelSize: 13
+                font.pixelSize: Theme.fontLarge
                 font.bold: true
                 elide: Text.ElideRight
-                width: parent.width - btnSize - 24
+                width: Math.max(0, parent.width - btnSize - Theme.px(24))
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
@@ -435,20 +435,20 @@ Rectangle {
 
         Row {
             anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 10
-            spacing: 10
+            anchors.leftMargin: Theme.px(6)
+            anchors.rightMargin: Theme.px(10)
+            spacing: Theme.px(10)
 
             Item {
                 width: btnSize
-                height: btnSize
+                height: barHeight
                 anchors.verticalCenter: parent.verticalCenter
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 30
-                    height: 26
-                    radius: 4
+                    width: Theme.px(30)
+                    height: Theme.py(26)
+                    radius: Theme.px(4)
                     color: playBtnArea.pressed ? Qt.rgba(1, 1, 1, 0.2) : "transparent"
 
                     Components.Glyph {
@@ -482,9 +482,9 @@ Rectangle {
                       : controller ? controller.playbackProgressText : "00:00 / 00:00"
                 color: "#FFFFFF"
                 font.family: Theme.fontFamily
-                font.pixelSize: 12
+                font.pixelSize: Theme.sp(12)
                 anchors.verticalCenter: parent.verticalCenter
-                width: 112
+                width: Theme.px(112)
                 elide: Text.ElideRight
             }
 
@@ -495,15 +495,15 @@ Rectangle {
                     { icon: "captions", label: "" }
                 ] : []
                 delegate: Rectangle {
-                    width: 30
-                    height: 30
+                    width: Theme.px(30)
+                    height: Theme.py(30)
                     anchors.verticalCenter: parent.verticalCenter
-                    radius: 4
+                    radius: Theme.px(4)
                     color: seekButtonArea.pressed ? "#66555555" : "transparent"
                     opacity: index === 2 && (!embeddedPlayer || !embeddedPlayer.hasSubtitle) ? 0.4 : 1
                     Components.Glyph {
                         anchors.centerIn: parent
-                        width: 16
+                        width: Theme.px(16)
                         name: modelData.icon
                         ink: Theme.textOnPrimary
                     }
@@ -532,9 +532,9 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: bottomBar.top
-        anchors.leftMargin: 10
-        anchors.rightMargin: 10
-        height: 18
+        anchors.leftMargin: Theme.px(10)
+        anchors.rightMargin: Theme.px(10)
+        height: Theme.py(18)
         z: 25
         visible: false // EmbeddedPlayer owns the upstream seek controls.
         enabled: visible && !embeddedBusy
@@ -550,14 +550,14 @@ Rectangle {
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
-            height: 4
-            radius: 2
+            height: Theme.py(4)
+            radius: height / 2
             color: "#88ffffff"
             Rectangle {
                 width: parent.width * (seekArea.pressed ? seekArea.preview
                        : embeddedPlayer && embeddedPlayer.duration > 0 ? embeddedPlayer.position / embeddedPlayer.duration : 0)
                 height: parent.height
-                radius: 2
+                radius: height / 2
                 color: accentColor
             }
         }

@@ -4,7 +4,7 @@ import ".."
 Item {
     id: card
     width: Theme.cardWidth
-    height: 60
+    height: Theme.py(60)
 
     property int pNumber: 1
     property string partTitle: "分P标题"
@@ -16,8 +16,8 @@ Item {
     Rectangle {
         id: background
         anchors.fill: parent
-        radius: 8
-        
+        radius: Theme.px(8)
+
         color: card.isCurrent ? Theme.detailAccentDark : Qt.rgba(1, 1, 1, 0.07)
         border.color: card.isCurrent ? Theme.detailAccent : (mouseArea.pressed ? Theme.detailAccent : "transparent")
         border.width: 1.5
@@ -27,17 +27,17 @@ Item {
 
         Column {
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
+            anchors.leftMargin: Theme.px(8)
+            anchors.rightMargin: Theme.px(8)
             anchors.top: parent.top
-            anchors.topMargin: 8
-            spacing: 4
+            anchors.topMargin: Theme.py(7)
+            spacing: Theme.py(3)
 
             Text {
                 text: "P" + card.pNumber
                 color: card.isCurrent ? "white" : Theme.detailAccentLight
                 font.family: Theme.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Theme.fontNormal
                 font.bold: true
             }
 
@@ -46,11 +46,11 @@ Item {
                 text: card.partTitle
                 color: card.isCurrent ? "white" : Theme.detailTextBright
                 font.family: Theme.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Theme.fontMedium
                 elide: Text.ElideRight
                 maximumLineCount: 2
                 wrapMode: Text.Wrap
-                lineHeight: 1.2
+                lineHeight: 1.18
             }
         }
 
@@ -58,11 +58,11 @@ Item {
             text: card.durationText
             color: card.isCurrent ? Qt.rgba(255,255,255,0.7) : Theme.detailTextSecondary
             font.family: Theme.fontFamily
-            font.pixelSize: 9
+            font.pixelSize: Theme.fontBody
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.rightMargin: 8
-            anchors.bottomMargin: 6
+            anchors.rightMargin: Theme.px(8)
+            anchors.bottomMargin: Theme.py(5)
         }
 
         MouseArea {

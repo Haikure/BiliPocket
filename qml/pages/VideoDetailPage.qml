@@ -10,9 +10,11 @@ import ".."
 
 Rectangle {
     id: detailPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.detailBg
+    readonly property int contentInset: Theme.wide ? Theme.px(12) : 8
+    readonly property int contentInnerW: Math.max(0, width - contentInset * 2)
 
     property var controller: null
     property string bvid: ""
@@ -291,16 +293,18 @@ Rectangle {
         Column {
             id: mainColumn
             width: parent.width
-            spacing: 5
-            topPadding: 5
+            spacing: Theme.py(5)
+            topPadding: Theme.py(5)
 
             // ─────────────────────────────────────────────
             // Hero 区: 封面 + 主信息
             // ─────────────────────────────────────────────
             Item {
-                width: parent.width - 16
+                width: detailPage.contentInnerW
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: Math.max(66, heroInfoColumn.implicitHeight + 2)
+                readonly property int heroCoverW: Theme.px(110)
+                readonly property int heroCoverH: Theme.py(66)
+                height: Math.max(heroCoverH, heroInfoColumn.implicitHeight + Theme.py(2))
 
                 Item {
                     id: heroSkeleton
@@ -310,9 +314,9 @@ Rectangle {
                     Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
                     Rectangle {
-                        width: 110
-                        height: 66
-                        radius: 8
+                        width: parent.parent.heroCoverW
+                        height: parent.parent.heroCoverH
+                        radius: Theme.px(8)
                         color: Theme.detailSurface
                         anchors.left: parent.left
                         clip: true
@@ -333,18 +337,18 @@ Rectangle {
                                 ctx.fillStyle = Qt.rgba(1, 1, 1, 0.045)
                                 ctx.fillRect(0, 0, width, height)
                                 ctx.strokeStyle = Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.26)
-                                ctx.lineWidth = 1.4
+                                ctx.lineWidth = Math.max(1.4, width / 78)
                                 ctx.lineCap = "round"
                                 ctx.lineJoin = "round"
                                 ctx.beginPath()
-                                ctx.moveTo(28, 43)
-                                ctx.lineTo(45, 29)
-                                ctx.lineTo(58, 40)
-                                ctx.lineTo(70, 31)
-                                ctx.lineTo(88, 45)
+                                ctx.moveTo(width * 0.25, height * 0.65)
+                                ctx.lineTo(width * 0.41, height * 0.44)
+                                ctx.lineTo(width * 0.53, height * 0.61)
+                                ctx.lineTo(width * 0.64, height * 0.47)
+                                ctx.lineTo(width * 0.80, height * 0.68)
                                 ctx.stroke()
                                 ctx.beginPath()
-                                ctx.arc(78, 20, 4, 0, Math.PI * 2, false)
+                                ctx.arc(width * 0.71, height * 0.30, Math.min(width, height) * 0.06, 0, Math.PI * 2, false)
                                 ctx.stroke()
                             }
                         }
@@ -352,19 +356,19 @@ Rectangle {
 
                     Components.SkeletonPill {
                         anchors.left: parent.left
-                        anchors.leftMargin: 119
+                        anchors.leftMargin: parent.parent.heroCoverW + Theme.px(9)
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.topMargin: 2
-                        height: 62
+                        anchors.topMargin: Theme.py(2)
+                        height: Theme.py(62)
                         paintToken: detailPage.skeletonPaintToken
                         // x/w ≤1 为宽度比例，>1 为绝对像素
                         pills: [
-                            { x: 0, y: 0, w: 0.94, h: 9, color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.20) },
-                            { x: 0, y: 13, w: 0.70, h: 9, color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.16) },
-                            { x: 0, y: 31, w: 0.48, h: 14, color: Qt.rgba(96 / 255, 165 / 255, 250 / 255, 0.16) },
-                            { x: 0, y: 52, w: 0.28, h: 7, color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.13) },
-                            { x: 0.34, y: 52, w: 0.24, h: 7, color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.13) }
+                            { x: 0, y: 0, w: 0.94, h: Theme.py(9), color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.20) },
+                            { x: 0, y: Theme.py(13), w: 0.70, h: Theme.py(9), color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.16) },
+                            { x: 0, y: Theme.py(31), w: 0.48, h: Theme.py(14), color: Qt.rgba(96 / 255, 165 / 255, 250 / 255, 0.16) },
+                            { x: 0, y: Theme.py(52), w: 0.28, h: Theme.py(7), color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.13) },
+                            { x: 0.34, y: Theme.py(52), w: 0.24, h: Theme.py(7), color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.13) }
                         ]
                     }
                 }
@@ -375,20 +379,20 @@ Rectangle {
                     visible: opacity > 0
                     opacity: detailPage.detailContentReady ? 1 : 0
                     transform: Translate {
-                        y: detailPage.detailContentReady ? 0 : 3
+                        y: detailPage.detailContentReady ? 0 : Theme.py(3)
                         Behavior on y { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                     }
                     Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
-                    width: 110
-                    height: 66
-                    radius: 8
+                    width: parent.heroCoverW
+                    height: parent.heroCoverH
+                    radius: Theme.px(8)
                     color: Theme.detailSurface
                     anchors.left: parent.left
                     clip: true
 
                     Components.Glyph {
                         anchors.centerIn: parent
-                        width: 24; name: "clapperboard"; ink: Theme.textTertiary
+                        width: Theme.px(24); name: "clapperboard"; ink: Theme.textTertiary
                         visible: coverImage.status !== Image.Ready
                     }
 
@@ -398,7 +402,7 @@ Rectangle {
                         source: controller && controller.videoPic && detailPage.heroImagesActive
                         ? ImageUrl.sizedProviderSource(controller.videoPic, 320, 170) : ""
                         // 与 VideoCardCompact 封面同解码尺寸，同 URL 共享内存缓存
-                        sourceSize: Qt.size(210, 140)
+                        sourceSize: Theme.wide ? Qt.size(320, 180) : Qt.size(210, 140)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         smooth: true
@@ -434,11 +438,11 @@ Rectangle {
                     Text {
                         anchors.left: parent.left
                         anchors.bottom: parent.bottom
-                        anchors.leftMargin: 5
-                        anchors.bottomMargin: 4
+                        anchors.leftMargin: Theme.px(5)
+                        anchors.bottomMargin: Theme.py(4)
                         text: controller ? controller.videoDuration : "00:00"
                         color: "white"
-                        font.pixelSize: 9
+                        font.pixelSize: Theme.fontBody
                         font.family: Theme.fontFamily
                         font.bold: true
                         style: Text.Outline
@@ -449,11 +453,11 @@ Rectangle {
                     Rectangle {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.rightMargin: 5
-                        anchors.bottomMargin: 4
-                        height: 13
-                        width: collectionText.implicitWidth + 8
-                        radius: 6
+                        anchors.rightMargin: Theme.px(5)
+                        anchors.bottomMargin: Theme.py(4)
+                        height: Theme.py(13)
+                        width: collectionText.implicitWidth + Theme.px(8)
+                        radius: height / 2
                         color: Qt.rgba(0, 0, 0, 0.58)
                         border.width: 1
                         border.color: Qt.rgba(1, 1, 1, 0.18)
@@ -464,7 +468,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: "选集 " + (controller && controller.video.videoPartModel() ? controller.video.videoPartModel().count : 0) + "P"
                             color: "#F8FAFC"
-                            font.pixelSize: 8
+                            font.pixelSize: Theme.fontSmall
                             font.family: Theme.fontFamily
                             font.bold: true
                         }
@@ -475,9 +479,9 @@ Rectangle {
                 Rectangle {
                     visible: detailPage.detailContentReady && opacity > 0
                     anchors.centerIn: coverContainer
-                    width: 30
-                    height: 30
-                    radius: 15
+                    width: Theme.py(30)
+                    height: Theme.py(30)
+                    radius: height / 2
                     antialiasing: true
                     color: playArea.pressed ? primaryDark : primaryColor
                     border.color: Qt.rgba(1, 1, 1, 0.4)
@@ -487,17 +491,15 @@ Rectangle {
                     Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
                     Behavior on color { ColorAnimation { duration: 120 } }
 
-
-
                     Components.Glyph {
-                        width: 16; name: "play"; ink: Theme.textOnPrimary
+                        width: Theme.py(16); name: "play"; ink: Theme.textOnPrimary
                         anchors.centerIn: parent
                     }
 
                     MouseArea {
                         id: playArea
                         anchors.fill: parent
-                        anchors.margins: -8
+                        anchors.margins: -Theme.px(8)
                         onClicked: detailPage.playRequested(detailPage.selectedQuality)
                     }
                 }
@@ -508,16 +510,16 @@ Rectangle {
                     visible: opacity > 0
                     opacity: detailPage.detailContentReady ? 1 : 0
                     transform: Translate {
-                        y: detailPage.detailContentReady ? 0 : 3
+                        y: detailPage.detailContentReady ? 0 : Theme.py(3)
                         Behavior on y { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                     }
                     Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutQuad } }
                     anchors.left: coverContainer.right
-                    anchors.leftMargin: 9
+                    anchors.leftMargin: Theme.px(9)
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.topMargin: 1
-                    spacing: 4
+                    anchors.topMargin: Theme.py(1)
+                    spacing: Theme.py(4)
 
                     // 标题
                     Text {
@@ -526,7 +528,7 @@ Rectangle {
                         text: controller ? controller.videoTitle : ""
                         color: Theme.bright
                         font.family: Theme.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.sp(12)
                         font.bold: true
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
@@ -549,7 +551,7 @@ Rectangle {
                     Flickable {
                         id: upStaffFlick
                         width: parent.width
-                        height: 18
+                        height: Theme.py(18)
                         contentWidth: upStaffRow.width
                         contentHeight: height
                         flickableDirection: Flickable.HorizontalFlick
@@ -559,7 +561,7 @@ Rectangle {
                         Row {
                             id: upStaffRow
                             height: parent.height
-                            spacing: 5
+                            spacing: Theme.px(5)
 
                             Repeater {
                                 model: controller ? controller.videoStaff : []
@@ -569,7 +571,7 @@ Rectangle {
                                     property var staffItem: modelData
                                     property var staffMid: Number(staffItem.mid || 0)
                                     height: upStaffFlick.height
-                                    width: Math.min(upRow.implicitWidth + 10, upStaffFlick.width)
+                                    width: Math.min(upRow.implicitWidth + Theme.px(10), upStaffFlick.width)
                                     radius: height / 2
                                     color: upArea.pressed ? Theme.accentTint : Theme.accentTint
                                     border.color: Theme.accentLine
@@ -582,14 +584,14 @@ Rectangle {
                                     Row {
                                         id: upRow
                                         anchors.left: parent.left
-                                        anchors.leftMargin: 4
+                                        anchors.leftMargin: Theme.px(4)
                                         anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 5
+                                        spacing: Theme.px(5)
 
                                         Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: 7
+                                            width: Theme.py(14)
+                                            height: Theme.py(14)
+                                            radius: height / 2
                                             color: Theme.detailSurface
                                             anchors.verticalCenter: parent.verticalCenter
 
@@ -609,11 +611,11 @@ Rectangle {
                                             text: staffItem.name || "UP主"
                                             color: primaryLight
                                             font.family: Theme.fontFamily
-                                            font.pixelSize: 9
+                                            font.pixelSize: Theme.fontBody
                                             font.bold: true
                                             anchors.verticalCenter: parent.verticalCenter
                                             elide: Text.ElideRight
-                                            width: Math.min(implicitWidth, 84)
+                                            width: Math.min(implicitWidth, Theme.wide ? Theme.px(160) : Theme.px(84))
                                         }
                                     }
 
@@ -633,39 +635,39 @@ Rectangle {
 
                     // 统计信息行：播放 · 弹幕 · 日期
                     Row {
-                        spacing: 8
-                        height: 12
+                        spacing: Theme.px(8)
+                        height: Theme.py(12)
 
                         Row {
-                            spacing: 3
+                            spacing: Theme.px(3)
                             anchors.verticalCenter: parent.verticalCenter
 
                             Components.Glyph {
-                                width: 12; name: "play"; ink: Theme.textTertiary
+                                width: Theme.py(12); name: "play"; ink: Theme.textTertiary
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
                                 text: controller ? controller.videoViews : "0"
                                 color: Theme.textSecondary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Theme.fontBody
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
 
                         Row {
-                            spacing: 3
+                            spacing: Theme.px(3)
                             anchors.verticalCenter: parent.verticalCenter
 
                             Components.Glyph {
-                                width: 12; name: "danmaku"; ink: Theme.textTertiary
+                                width: Theme.py(12); name: "danmaku"; ink: Theme.textTertiary
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
                                 text: controller ? controller.videoDanmaku : "0"
                                 color: Theme.textSecondary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Theme.fontBody
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -674,271 +676,202 @@ Rectangle {
                             text: controller ? controller.videoPubDate : ""
                             color: Theme.textTertiary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontBody
                             anchors.verticalCenter: parent.verticalCenter
                             elide: Text.ElideRight
-                            width: Math.min(implicitWidth, 80)
+                            width: Math.min(implicitWidth, Theme.wide ? Theme.px(140) : Theme.px(80))
                         }
                     }
                 }
             }
 
             // ─────────────────────────────────────────────
-            // 主操作行: 点赞 · 投币 · 收藏 · 稍后再看
+            // 主操作行 + 工具行：
+            //   - 320x170 窄屏：上下分两行（4 操作 + 3 工具）
+            //   - 800x254 宽屏：合并为单行 7 键并排，避免按钮过长且让清晰度同屏可见
             // ─────────────────────────────────────────────
             Item {
-                width: parent.width - 16
+                id: controlsStrip
+                width: detailPage.contentInnerW
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: 32
+                readonly property int rowGap: Theme.px(6)
+                readonly property int actionH: Theme.py(32)
+                readonly property int toolH: Theme.wide ? actionH : Theme.py(26)
+                readonly property real wideActionW: Math.floor((width - rowGap) * 4 / 7)
+                height: Theme.wide ? actionH : (actionH + Theme.py(5) + toolH)
 
-                Row {
-                    visible: detailPage.detailContentReady && opacity > 0
-                    id: actionRow
-                    anchors.fill: parent
-                    spacing: 6
+                Item {
+                    id: actionRowWrap
+                    x: 0
+                    y: 0
+                    width: Theme.wide ? controlsStrip.wideActionW : parent.width
+                    height: controlsStrip.actionH
 
-                    ActionButton {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        iconType: "like"
-                        label: controller ? controller.videoLikes : "0"
-                        active: controller && controller.isLiked
-                        activeColor: Theme.primaryLight
-                        onTriggered: {
-                            if (controller) controller.favorite.toggleLike()
-                        }
-                    }
+                    Row {
+                        visible: detailPage.detailContentReady && opacity > 0
+                        id: actionRow
+                        anchors.fill: parent
+                        spacing: Theme.px(6)
 
-                    ActionButton {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        iconType: "coin"
-                        label: controller ? controller.videoCoins : "0"
-                        active: controller && controller.isCoined
-                        activeColor: Theme.warning
-                        onTriggered: {
-                            if (!controller) return
-                            if (controller.loggedIn === false) {
-                                controller.toastMessage("请先登录后再投币")
-                            } else if (controller.isCoined) {
-                                controller.toastMessage("已经投过币了")
-                            } else {
-                                detailPage.coinSelectLike = true
-                                detailPage.coinPickerVisible = true
-                            }
-                        }
-                    }
-
-                    ActionButton {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        iconType: "star"
-                        label: controller ? controller.videoFavorites : "0"
-                        active: controller && controller.isFavorited
-                        activeColor: Theme.primaryLight
-                        onTriggered: {
-                            if (!controller) return
-                            if (controller.loggedIn === false) {
-                                controller.toastMessage("请先登录后再收藏")
-                            } else if (controller.isFavorited) {
-                                controller.favorite.toggleFavorite()
-                            } else {
-                                controller.favorite.fetchFavoriteFolders()
-                                detailPage.favoritePickerVisible = true
-                            }
-                        }
-                    }
-
-                    ActionButton {
-                        width: (parent.width - parent.spacing * 3) / 4
-                        iconType: "watchlater"
-                        label: controller && controller.isWatchLater ? "已加" : "稍后"
-                        active: controller && controller.isWatchLater
-                        activeColor: primaryLight
-                        onTriggered: {
-                            if (controller) controller.favorite.toggleWatchLater()
-                        }
-                    }
-                }
-
-                Row {
-                    visible: !detailPage.detailContentReady
-                    anchors.fill: parent
-                    spacing: 6
-                    Repeater {
-                        model: 4
-                        Rectangle {
+                        ActionButton {
                             width: (parent.width - parent.spacing * 3) / 4
-                            height: 32
-                            radius: 8
-                            color: Qt.rgba(1, 1, 1, 0.05)
-                            border.color: Qt.rgba(1, 1, 1, 0.08)
-                            border.width: 1
-                            Canvas {
-                                anchors.centerIn: parent
-                                width: 38
-                                height: 22
-                                smooth: true
-                                antialiasing: true
-                                property int paintToken: detailPage.skeletonPaintToken
-                                Component.onCompleted: requestPaint()
-                                onPaintTokenChanged: requestPaint()
-                                onVisibleChanged: if (visible) requestPaint()
-                                onWidthChanged: requestPaint()
-                                onHeightChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.fillStyle = Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.16)
-                                    ctx.beginPath()
-                                    ctx.arc(width / 2, 7, 5, 0, Math.PI * 2, false)
-                                    ctx.fill()
-                                    ctx.beginPath()
-                                    ctx.moveTo(4, 17)
-                                    ctx.lineTo(width - 4, 17)
-                                    ctx.quadraticCurveTo(width, 17, width, 20)
-                                    ctx.quadraticCurveTo(width, 22, width - 4, 22)
-                                    ctx.lineTo(4, 22)
-                                    ctx.quadraticCurveTo(0, 22, 0, 20)
-                                    ctx.quadraticCurveTo(0, 17, 4, 17)
-                                    ctx.fill()
+                            height: actionRowWrap.height
+                            iconType: "like"
+                            label: controller ? controller.videoLikes : "0"
+                            active: controller && controller.isLiked
+                            activeColor: Theme.primaryLight
+                            onTriggered: {
+                                if (controller) controller.favorite.toggleLike()
+                            }
+                        }
+
+                        ActionButton {
+                            width: (parent.width - parent.spacing * 3) / 4
+                            height: actionRowWrap.height
+                            iconType: "coin"
+                            label: controller ? controller.videoCoins : "0"
+                            active: controller && controller.isCoined
+                            activeColor: Theme.warning
+                            onTriggered: {
+                                if (!controller) return
+                                if (controller.loggedIn === false) {
+                                    controller.toastMessage("请先登录后再投币")
+                                } else if (controller.isCoined) {
+                                    controller.toastMessage("已经投过币了")
+                                } else {
+                                    detailPage.coinSelectLike = true
+                                    detailPage.coinPickerVisible = true
+                                }
+                            }
+                        }
+
+                        ActionButton {
+                            width: (parent.width - parent.spacing * 3) / 4
+                            height: actionRowWrap.height
+                            iconType: "star"
+                            label: controller ? controller.videoFavorites : "0"
+                            active: controller && controller.isFavorited
+                            activeColor: Theme.primaryLight
+                            onTriggered: {
+                                if (!controller) return
+                                if (controller.loggedIn === false) {
+                                    controller.toastMessage("请先登录后再收藏")
+                                } else if (controller.isFavorited) {
+                                    controller.favorite.toggleFavorite()
+                                } else {
+                                    controller.favorite.fetchFavoriteFolders()
+                                    detailPage.favoritePickerVisible = true
+                                }
+                            }
+                        }
+
+                        ActionButton {
+                            width: (parent.width - parent.spacing * 3) / 4
+                            height: actionRowWrap.height
+                            iconType: "watchlater"
+                            label: controller && controller.isWatchLater ? "已加" : "稍后"
+                            active: controller && controller.isWatchLater
+                            activeColor: primaryLight
+                            onTriggered: {
+                                if (controller) controller.favorite.toggleWatchLater()
+                            }
+                        }
+                    }
+
+                    Row {
+                        visible: !detailPage.detailContentReady
+                        anchors.fill: parent
+                        spacing: Theme.px(6)
+                        Repeater {
+                            model: 4
+                            Rectangle {
+                                width: (parent.width - parent.spacing * 3) / 4
+                                height: actionRowWrap.height
+                                radius: Theme.px(8)
+                                color: Qt.rgba(1, 1, 1, 0.05)
+                                border.color: Qt.rgba(1, 1, 1, 0.08)
+                                border.width: 1
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: Math.min(parent.width * 0.6, Theme.px(42))
+                                    height: Theme.py(8)
+                                    radius: height / 2
+                                    color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.16)
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            // ─────────────────────────────────────────────
-            // 工具行: 评论 · 下载 · 字幕
-            // ─────────────────────────────────────────────
-            Item {
-                width: parent.width - 16
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: 26
+                Item {
+                    id: toolRowWrap
+                    x: Theme.wide ? (controlsStrip.wideActionW + controlsStrip.rowGap) : 0
+                    y: Theme.wide ? 0 : (controlsStrip.actionH + Theme.py(5))
+                    width: Theme.wide ? Math.max(0, parent.width - x) : parent.width
+                    height: controlsStrip.toolH
 
-                Row {
-                    id: toolRow
-                    anchors.fill: parent
-                    spacing: 6
-                    visible: detailPage.detailContentReady
+                    Row {
+                        id: toolRow
+                        anchors.fill: parent
+                        spacing: Theme.px(6)
+                        visible: detailPage.detailContentReady
 
-                    ToolButton {
-                        width: (parent.width - parent.spacing * 2) / 3
-                        iconType: "comment"
-                        label: "评论"
-                        onTriggered: detailPage.commentsRequested()
-                    }
-
-                    ToolButton {
-                        width: (parent.width - parent.spacing * 2) / 3
-                        iconType: "download"
-                        label: "下载"
-                        holdEnabled: true
-                        onLongPressed: detailPage.downloadsRequested()
-                        onTriggered: {
-                            if (controller) controller.up.downloadVideoToDisk(detailPage.selectedQuality)
-                        }
-                    }
-
-                    ToolButton {
-                        width: (parent.width - parent.spacing * 2) / 3
-                        iconType: "subtitle"
-                        label: {
-                            if (controller && controller.selectedSubtitleLabel && controller.selectedSubtitleLabel.length > 0) {
-                                return "字幕·" + controller.selectedSubtitleLabel
-                            }
-                            return "字幕"
-                        }
-                        onTriggered: {
-                            if (controller) controller.playback.fetchSubtitleList()
-                            detailPage.subtitlePickerVisible = true
-                        }
-                    }
-                }
-
-                Row {
-                    visible: !detailPage.detailContentReady
-                    anchors.fill: parent
-                    spacing: 6
-                    Repeater {
-                        model: 3
-                        Rectangle {
+                        ToolButton {
                             width: (parent.width - parent.spacing * 2) / 3
-                            height: 24
-                            radius: 8
-                            color: Qt.rgba(1, 1, 1, 0.05)
-                            border.color: Qt.rgba(1, 1, 1, 0.08)
-                            border.width: 1
+                            height: toolRowWrap.height
+                            iconType: "comment"
+                            label: "评论"
+                            onTriggered: detailPage.commentsRequested()
+                        }
 
-                            Canvas {
-                                anchors.centerIn: parent
-                                width: 46
-                                height: 16
-                                smooth: true
-                                antialiasing: true
-                                property int paintToken: detailPage.skeletonPaintToken
-                                Component.onCompleted: requestPaint()
-                                onPaintTokenChanged: requestPaint()
-                                onVisibleChanged: if (visible) requestPaint()
-                                onWidthChanged: requestPaint()
-                                onHeightChanged: requestPaint()
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    ctx.strokeStyle = Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.22)
-                                    ctx.fillStyle = Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.16)
-                                    ctx.lineWidth = 1.2
-                                    ctx.lineCap = "round"
-                                    ctx.lineJoin = "round"
+                        ToolButton {
+                            width: (parent.width - parent.spacing * 2) / 3
+                            height: toolRowWrap.height
+                            iconType: "download"
+                            label: "下载"
+                            holdEnabled: true
+                            onLongPressed: detailPage.downloadsRequested()
+                            onTriggered: {
+                                if (controller) controller.up.downloadVideoToDisk(detailPage.selectedQuality)
+                            }
+                        }
 
-                                    if (index === 0) {
-                                        ctx.beginPath()
-                                        ctx.moveTo(2, 3)
-                                        ctx.lineTo(14, 3)
-                                        ctx.quadraticCurveTo(17, 3, 17, 6)
-                                        ctx.lineTo(17, 9)
-                                        ctx.quadraticCurveTo(17, 12, 14, 12)
-                                        ctx.lineTo(8, 12)
-                                        ctx.lineTo(4, 15)
-                                        ctx.lineTo(5, 12)
-                                        ctx.lineTo(2, 12)
-                                        ctx.quadraticCurveTo(0, 12, 0, 9)
-                                        ctx.lineTo(0, 6)
-                                        ctx.quadraticCurveTo(0, 3, 2, 3)
-                                        ctx.stroke()
-                                    } else if (index === 1) {
-                                        ctx.beginPath()
-                                        ctx.moveTo(8, 1)
-                                        ctx.lineTo(8, 10)
-                                        ctx.moveTo(4, 7)
-                                        ctx.lineTo(8, 11)
-                                        ctx.lineTo(12, 7)
-                                        ctx.moveTo(2, 14)
-                                        ctx.lineTo(14, 14)
-                                        ctx.stroke()
-                                    } else {
-                                        ctx.beginPath()
-                                        ctx.moveTo(1, 3)
-                                        ctx.lineTo(15, 3)
-                                        ctx.lineTo(15, 12)
-                                        ctx.lineTo(1, 12)
-                                        ctx.closePath()
-                                        ctx.stroke()
-                                        ctx.beginPath()
-                                        ctx.moveTo(4, 6)
-                                        ctx.lineTo(12, 6)
-                                        ctx.moveTo(5, 9)
-                                        ctx.lineTo(11, 9)
-                                        ctx.stroke()
-                                    }
+                        ToolButton {
+                            width: (parent.width - parent.spacing * 2) / 3
+                            height: toolRowWrap.height
+                            iconType: "subtitle"
+                            label: {
+                                if (controller && controller.selectedSubtitleLabel && controller.selectedSubtitleLabel.length > 0) {
+                                    return "字幕·" + controller.selectedSubtitleLabel
+                                }
+                                return "字幕"
+                            }
+                            onTriggered: {
+                                if (controller) controller.playback.fetchSubtitleList()
+                                detailPage.subtitlePickerVisible = true
+                            }
+                        }
+                    }
 
-                                    ctx.beginPath()
-                                    ctx.moveTo(24, 5)
-                                    ctx.lineTo(width - 4, 5)
-                                    ctx.quadraticCurveTo(width, 5, width, 8)
-                                    ctx.quadraticCurveTo(width, 11, width - 4, 11)
-                                    ctx.lineTo(24, 11)
-                                    ctx.quadraticCurveTo(20, 11, 20, 8)
-                                    ctx.quadraticCurveTo(20, 5, 24, 5)
-                                    ctx.fill()
+                    Row {
+                        visible: !detailPage.detailContentReady
+                        anchors.fill: parent
+                        spacing: Theme.px(6)
+                        Repeater {
+                            model: 3
+                            Rectangle {
+                                width: (parent.width - parent.spacing * 2) / 3
+                                height: toolRowWrap.height
+                                radius: Theme.px(8)
+                                color: Qt.rgba(1, 1, 1, 0.05)
+                                border.color: Qt.rgba(1, 1, 1, 0.08)
+                                border.width: 1
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: Math.min(parent.width * 0.56, Theme.px(46))
+                                    height: Theme.py(7)
+                                    radius: height / 2
+                                    color: Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.16)
                                 }
                             }
                         }
@@ -950,9 +883,9 @@ Rectangle {
             // 清晰度选择
             // ─────────────────────────────────────────────
             Item {
-                width: parent.width - 16
+                width: detailPage.contentInnerW
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: detailPage.detailContentReady ? 24 : 0
+                height: detailPage.detailContentReady ? Theme.py(24) : 0
                 visible: detailPage.detailContentReady
                 clip: true
 
@@ -963,7 +896,7 @@ Rectangle {
                     text: "清晰度"
                     color: primaryLight
                     font.family: Theme.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontNormal
                     font.bold: true
                 }
 
@@ -971,9 +904,9 @@ Rectangle {
                     id: refreshChip
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 18
-                    width: 36
-                    radius: 9
+                    height: Theme.py(18)
+                    width: Math.max(Theme.px(36), refreshRow.implicitWidth + Theme.px(10))
+                    radius: height / 2
                     color: refreshArea.pressed ? primaryDark : Qt.rgba(1, 1, 1, 0.06)
                     border.width: 1
                     border.color: Qt.rgba(1, 1, 1, 0.1)
@@ -983,10 +916,11 @@ Rectangle {
                     Behavior on color { ColorAnimation { duration: 100 } }
 
                     Row {
+                        id: refreshRow
                         anchors.centerIn: parent
-                        spacing: 3
-                        Components.Glyph { width: 10; name: "refresh-cw"; ink: Theme.detailTextBright; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: "刷新"; color: Theme.detailTextBright; font.family: Theme.fontFamily; font.pixelSize: 8; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                        spacing: Theme.px(3)
+                        Components.Glyph { width: Theme.py(10); name: "refresh-cw"; ink: Theme.detailTextBright; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: "刷新"; color: Theme.detailTextBright; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
                     }
 
                     MouseArea {
@@ -1001,11 +935,11 @@ Rectangle {
                 Flickable {
                     id: qualityFlick
                     anchors.left: qualityHeader.right
-                    anchors.leftMargin: 8
+                    anchors.leftMargin: Theme.px(8)
                     anchors.right: refreshChip.left
-                    anchors.rightMargin: 6
+                    anchors.rightMargin: Theme.px(6)
                     anchors.verticalCenter: parent.verticalCenter
-                    height: 22
+                    height: Theme.py(22)
                     contentWidth: qualityRow.implicitWidth
                     contentHeight: height
                     flickableDirection: Flickable.HorizontalFlick
@@ -1014,7 +948,7 @@ Rectangle {
 
                     Row {
                         id: qualityRow
-                        spacing: 4
+                        spacing: Theme.px(4)
                         anchors.verticalCenter: parent.verticalCenter
 
                         Repeater {
@@ -1022,9 +956,9 @@ Rectangle {
 
                             Rectangle {
                                 id: qualityItem
-                                height: 18
-                                width: Math.max(34, qItemText.implicitWidth + 10)
-                                radius: 9
+                                height: Theme.py(18)
+                                width: Math.max(Theme.px(34), qItemText.implicitWidth + Theme.px(10))
+                                radius: height / 2
                                 // 选中项使用半透明主题色背景（与首页导航底栏选中态一致），替代实心填充
                                 color: detailPage.selectedQuality === modelData
                                        ? Theme.withAlpha(primaryColor, 0.15)
@@ -1046,7 +980,7 @@ Rectangle {
                                            ? primaryLight
                                            : Theme.textPrimary
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.fontBody
                                     font.bold: detailPage.selectedQuality === modelData
                                 }
 
@@ -1072,7 +1006,7 @@ Rectangle {
             Item {
                 id: partsSection
                 width: parent.width
-                height: visible ? 84 : 0
+                height: visible ? Theme.py(84) : 0
                 visible: detailPage.detailContentReady
                          && controller.video.videoPartModel() && controller.video.videoPartModel().count > 1
                 clip: true
@@ -1081,12 +1015,12 @@ Rectangle {
                     id: partsHeader
                     anchors.left: parent.left
                     anchors.top: parent.top
-                    anchors.leftMargin: 8
-                    spacing: 5
-                    height: 12
+                    anchors.leftMargin: detailPage.contentInset
+                    spacing: Theme.px(5)
+                    height: Theme.py(12)
 
                     Components.Glyph {
-                        width: 12
+                        width: Theme.py(12)
                         name: "list-video"
                         ink: primaryLight
                         anchors.verticalCenter: parent.verticalCenter
@@ -1096,7 +1030,7 @@ Rectangle {
                         text: "选集"
                         color: primaryLight
                         font.family: Theme.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.fontNormal
                         font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -1107,7 +1041,7 @@ Rectangle {
                               : ""
                         color: Theme.textTertiary
                         font.family: Theme.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Theme.fontBody
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -1117,15 +1051,15 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: partsHeader.bottom
-                    anchors.topMargin: 5
-                    height: 60
+                    anchors.topMargin: Theme.py(5)
+                    height: Theme.py(60)
                     orientation: ListView.Horizontal
                     clip: true
                     // VideoPartCard 纯属性驱动、无瞬态状态，复用安全（多P可达数百项）
                     reuseItems: true
-                    spacing: 6
-                    leftMargin: 8
-                    rightMargin: 8
+                    spacing: Theme.spacingNormal
+                    leftMargin: detailPage.contentInset
+                    rightMargin: detailPage.contentInset
 
                     model: controller ? controller.video.videoPartModel() : null
                     visible: model && model.count > 0
@@ -1158,18 +1092,18 @@ Rectangle {
             // ─────────────────────────────────────────────
             Rectangle {
                 id: descCard
-                width: parent.width - 16
+                width: detailPage.contentInnerW
                 anchors.horizontalCenter: parent.horizontalCenter
-                radius: 10
+                radius: Theme.px(10)
                 color: surfaceColor
                 border.color: surfaceBorder
                 border.width: 1
-                height: detailPage.detailContentReady ? descColumn.implicitHeight + 18 : 48
+                height: detailPage.detailContentReady ? descColumn.implicitHeight + Theme.py(18) : Theme.py(48)
 
                 Canvas {
                     visible: !detailPage.detailContentReady
                     anchors.fill: parent
-                    anchors.margins: 9
+                    anchors.margins: Theme.px(9)
                     smooth: true
                     antialiasing: true
                     property int paintToken: detailPage.skeletonPaintToken
@@ -1181,29 +1115,19 @@ Rectangle {
                     onPaint: {
                         var ctx = getContext("2d")
                         ctx.clearRect(0, 0, width, height)
+                        var h = Math.max(4, height * 0.26)
+                        var r = h / 2
+                        var headW = Math.min(width * 0.25, Theme.px(46))
                         ctx.fillStyle = Qt.rgba(96 / 255, 165 / 255, 250 / 255, 0.18)
                         ctx.beginPath()
-                        ctx.moveTo(4, 0)
-                        ctx.lineTo(42, 0)
-                        ctx.quadraticCurveTo(46, 0, 46, 4)
-                        ctx.quadraticCurveTo(46, 8, 42, 8)
-                        ctx.lineTo(4, 8)
-                        ctx.quadraticCurveTo(0, 8, 0, 4)
-                        ctx.quadraticCurveTo(0, 0, 4, 0)
+                        ctx.roundedRect(0, 0, headW, h, r, r)
                         ctx.fill()
                         ctx.fillStyle = Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.14)
                         var widths = [width * 0.92, width * 0.76]
                         for (var i = 0; i < widths.length; ++i) {
-                            var y = 17 + i * 11
-                            var w = widths[i]
+                            var y = height * 0.42 + i * (h + height * 0.12)
                             ctx.beginPath()
-                            ctx.moveTo(4, y)
-                            ctx.lineTo(w - 4, y)
-                            ctx.quadraticCurveTo(w, y, w, y + 4)
-                            ctx.quadraticCurveTo(w, y + 8, w - 4, y + 8)
-                            ctx.lineTo(4, y + 8)
-                            ctx.quadraticCurveTo(0, y + 8, 0, y + 4)
-                            ctx.quadraticCurveTo(0, y, 4, y)
+                            ctx.roundedRect(0, y, widths[i], h, r, r)
                             ctx.fill()
                         }
                     }
@@ -1213,15 +1137,15 @@ Rectangle {
                     visible: detailPage.detailContentReady && opacity > 0
                     id: descColumn
                     anchors.fill: parent
-                    anchors.margins: 9
-                    spacing: 6
+                    anchors.margins: Theme.px(9)
+                    spacing: Theme.py(6)
 
                     Row {
-                        spacing: 5
-                        height: 12
+                        spacing: Theme.px(5)
+                        height: Theme.py(12)
 
                         Components.Glyph {
-                            width: 12; name: "book-open"; ink: Theme.primaryLight
+                            width: Theme.py(12); name: "book-open"; ink: Theme.primaryLight
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
@@ -1229,7 +1153,7 @@ Rectangle {
                             text: "简介"
                             color: primaryLight
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.fontNormal
                             font.bold: true
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -1240,7 +1164,7 @@ Rectangle {
                                   : ""
                             color: Theme.textTertiary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontBody
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -1254,7 +1178,7 @@ Rectangle {
                     Flickable {
                         id: descFlick
                         width: parent.width
-                        height: Math.min(descText.implicitHeight, 80)
+                        height: Math.min(descText.implicitHeight, Theme.py(80))
                         contentHeight: descText.implicitHeight
                         flickableDirection: Flickable.VerticalFlick
                         clip: true
@@ -1289,7 +1213,7 @@ Rectangle {
                             textFormat: Text.RichText
                             color: Theme.textSecondary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.fontNormal
                             wrapMode: Text.Wrap
                             lineHeight: 1.35
                             linkColor: Theme.richTextLinkColor
@@ -1301,12 +1225,12 @@ Rectangle {
 
             Rectangle {
                 id: seasonEntryCard
-                width: parent.width - 16
+                width: detailPage.contentInnerW
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: detailPage.detailContentReady && controller && controller.videoSeasonId > 0
-                height: visible ? 42 : 0
+                height: visible ? Math.max(Theme.py(42), seasonEntryCol.implicitHeight + Theme.py(14)) : 0
                 clip: true
-                radius: 10
+                radius: Theme.px(10)
                 color: seasonEntryArea.pressed ? Qt.rgba(0.23, 0.51, 0.96, 0.16) : surfaceColor
                 border.color: seasonEntryArea.pressed ? Qt.rgba(0.38, 0.70, 1.0, 0.36) : surfaceBorder
                 border.width: 1
@@ -1316,14 +1240,15 @@ Rectangle {
 
                 Row {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+                    anchors.leftMargin: Theme.px(10)
+                    anchors.rightMargin: Theme.px(10)
+                    spacing: Theme.px(8)
 
                     Rectangle {
-                        width: 24
-                        height: 24
-                        radius: 12
+                        id: seasonIconBadge
+                        width: Theme.py(24)
+                        height: Theme.py(24)
+                        radius: height / 2
                         antialiasing: true
                         color: Qt.rgba(0.23, 0.51, 0.96, 0.16)
                         border.color: Qt.rgba(0.38, 0.70, 1.0, 0.24)
@@ -1331,36 +1256,37 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
 
                         Item {
-                            width: 12
-                            height: 12
+                            width: Theme.py(12)
+                            height: Theme.py(12)
                             anchors.centerIn: parent
 
                             Rectangle {
-                                width: 8
-                                height: 8
-                                radius: 2
+                                width: Theme.py(8)
+                                height: Theme.py(8)
+                                radius: Theme.px(2)
                                 antialiasing: true
                                 color: "transparent"
                                 border.color: primaryLight
                                 border.width: 1
                                 x: 0
-                                y: 4
+                                y: Theme.py(4)
                             }
                             Rectangle {
-                                width: 8
-                                height: 8
-                                radius: 2
+                                width: Theme.py(8)
+                                height: Theme.py(8)
+                                radius: Theme.px(2)
                                 antialiasing: true
                                 color: primaryLight
-                                x: 4
+                                x: Theme.py(4)
                                 y: 0
                             }
                         }
                     }
 
                     Column {
-                        width: parent.width - 60
-                        spacing: 3
+                        id: seasonEntryCol
+                        width: Math.max(0, parent.width - seasonIconBadge.width - seasonChevron.width - parent.spacing * 2)
+                        spacing: Theme.py(3)
                         anchors.verticalCenter: parent.verticalCenter
 
                         Text {
@@ -1368,7 +1294,7 @@ Rectangle {
                             text: "合集·" + (controller && controller.videoSeasonTitle ? controller.videoSeasonTitle : "合集")
                             color: Theme.bright
                             font.family: Theme.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.fontMedium
                             font.bold: true
                             elide: Text.ElideRight
                         }
@@ -1380,13 +1306,14 @@ Rectangle {
                                   : "点击查看合集视频"
                             color: Theme.textSecondary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontBody
                             elide: Text.ElideRight
                         }
                     }
 
                     Components.Glyph {
-                        width: 14
+                        id: seasonChevron
+                        width: Theme.px(14)
                         name: "chevron-right"
                         ink: Theme.detailAccentLight
                         anchors.verticalCenter: parent.verticalCenter
@@ -1412,9 +1339,9 @@ Rectangle {
 
             Column {
                 id: relatedSection
-                width: parent.width - 16
+                width: detailPage.contentInnerW
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 6
+                spacing: Theme.py(6)
                 visible: detailPage.detailContentReady && controller && controller.videoBvid === detailPage.bvid
                 readonly property var relatedModel: controller ? controller.season.relatedVideoModel() : null
                 Component.onCompleted: {
@@ -1425,8 +1352,8 @@ Rectangle {
                 Rectangle {
                     id: relatedEntryCard
                     width: parent.width
-                    height: 42
-                    radius: 10
+                    height: Math.max(Theme.py(42), relatedEntryCol.implicitHeight + Theme.py(14))
+                    radius: Theme.px(10)
                     color: relatedArea.pressed ? Theme.bgCardHover : surfaceColor
                     border.color: relatedArea.pressed ? Theme.accentLine : surfaceBorder
                     border.width: 1
@@ -1436,18 +1363,20 @@ Rectangle {
 
                     Row {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 8
+                        anchors.leftMargin: Theme.px(10)
+                        anchors.rightMargin: Theme.px(10)
+                        spacing: Theme.px(8)
 
                         Components.Glyph {
-                            width: 22; name: "clapperboard"; ink: Theme.primaryLight
+                            id: relatedIcon
+                            width: Theme.py(22); name: "clapperboard"; ink: Theme.primaryLight
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Column {
-                            width: parent.width - 60
-                            spacing: 3
+                            id: relatedEntryCol
+                            width: Math.max(0, parent.width - relatedIcon.width - relatedChevron.width - parent.spacing * 2)
+                            spacing: Theme.py(3)
                             anchors.verticalCenter: parent.verticalCenter
 
                             Text {
@@ -1455,7 +1384,7 @@ Rectangle {
                                 text: "更多推荐"
                                 color: Theme.bright
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fontMedium
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
@@ -1469,13 +1398,14 @@ Rectangle {
                                          : (detailPage.relatedExpanded ? "暂无推荐" : "点击加载相关视频"))
                                 color: Theme.textSecondary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Theme.fontBody
                                 elide: Text.ElideRight
                             }
                         }
 
                         Components.Glyph {
-                            width: 14; name: "chevron-right"; ink: Theme.primaryLight
+                            id: relatedChevron
+                            width: Theme.px(14); name: "chevron-right"; ink: Theme.primaryLight
                             anchors.verticalCenter: parent.verticalCenter
                             rotation: detailPage.relatedExpanded ? 90 : 0
                             Behavior on rotation { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
@@ -1498,7 +1428,7 @@ Rectangle {
 
                 Item {
                     width: parent.width
-                    height: detailPage.relatedExpanded ? 135 : 0
+                    height: detailPage.relatedExpanded ? Theme.py(135) : 0
                     visible: detailPage.relatedExpanded
                     clip: true
 
@@ -1506,16 +1436,16 @@ Rectangle {
                         id: relatedList
                         anchors.fill: parent
                         orientation: ListView.Horizontal
-                        spacing: 6
+                        spacing: Theme.spacingNormal
                         clip: true
                         // VideoCardCompact 已适配 pooled/reused，可安全复用
                         reuseItems: true
-                        cacheBuffer: 240
-                        displayMarginBeginning: 80
-                        displayMarginEnd: 80
+                        cacheBuffer: Theme.wide ? 480 : 240
+                        displayMarginBeginning: Theme.px(80)
+                        displayMarginEnd: Theme.px(80)
                         model: relatedSection.relatedModel
-                        leftMargin: 2
-                        rightMargin: 2
+                        leftMargin: Theme.px(2)
+                        rightMargin: Theme.px(2)
                         visible: relatedSection.relatedModel && relatedSection.relatedModel.count > 0
 
                         delegate: Components.VideoCardCompact {
@@ -1541,16 +1471,16 @@ Rectangle {
                     Row {
                         visible: relatedSection.relatedModel && relatedSection.relatedModel.loading && relatedSection.relatedModel.count === 0
                         anchors.left: parent.left
-                        anchors.leftMargin: 2
+                        anchors.leftMargin: Theme.px(2)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: Theme.spacingNormal
                         Repeater {
-                            model: 3
+                            model: Theme.horizontalSkeletonCount
                             Components.VideoCardCompact {
                                 width: Theme.cardWidth
-                                height: 135
+                                height: Theme.py(135)
                                 placeholder: true
-                                    titleScale: 0.9
+                                titleScale: 0.9
                                 subScale: 0.85
                             }
                         }
@@ -1562,7 +1492,7 @@ Rectangle {
                         text: "暂无推荐"
                         color: Theme.textTertiary
                         font.family: Theme.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Theme.fontBody
                     }
                 }
             }
@@ -1570,7 +1500,7 @@ Rectangle {
             // 底部保留轻微呼吸感
             Item {
                 width: parent.width
-                height: 3
+                height: Theme.py(3)
             }
         }
     }
@@ -1584,10 +1514,10 @@ Rectangle {
         property color activeColor: Theme.primaryLight
         readonly property bool tripleAction: iconType === "like" || iconType === "coin" || iconType === "star"
         signal triggered()
-        height: 32
+        height: Theme.py(32)
         icon: ({ like: "thumbs-up", coin: "coin", star: "star", watchlater: "clock-fading" })[iconType] || ""
-        iconSize: 18
-        textSize: 10
+        iconSize: Theme.py(18)
+        textSize: Theme.fontNormal
         selected: active
         iconFilled: active && (iconType === "like" || iconType === "star")
         ink: active ? (tripleAction ? Theme.biliPink : activeColor) : Theme.textSecondary
@@ -1606,10 +1536,10 @@ Rectangle {
     component ToolButton: Components.Action {
         property string iconType: ""
         signal triggered()
-        height: 26
+        height: Theme.py(26)
         icon: ({ comment: "messages-square", download: "download", subtitle: "captions" })[iconType] || ""
-        iconSize: 14
-        textSize: 10
+        iconSize: Theme.py(14)
+        textSize: Theme.fontNormal
         onClicked: triggered()
     }
 
@@ -1621,7 +1551,7 @@ Rectangle {
         objectName: "fullTitleSheet"
         z: 200
         open: detailPage.fullTitleVisible || detailPage.fullPartTitleVisible
-        cardWidth: 268
+        cardWidth: Theme.wide ? 460 : Theme.px(268)
         icon: detailPage._titleSheetIsPart ? "list-video" : "clapperboard"
         title: detailPage._titleSheetIsPart ? "分集标题" : "视频标题"
         subtitle: !detailPage._titleSheetIsPart && detailPage.bvid.length > 0 ? detailPage.bvid : ""
@@ -1632,7 +1562,7 @@ Rectangle {
 
         Flickable {
             width: parent.width
-            height: Math.min(96, Math.max(24, fullTitleContent.implicitHeight))
+            height: Math.min(Theme.py(96), Math.max(Theme.py(24), fullTitleContent.implicitHeight))
             contentHeight: fullTitleContent.implicitHeight
             flickableDirection: Flickable.VerticalFlick
             clip: true
@@ -1670,8 +1600,8 @@ Rectangle {
                 id: subtitlePickerSheet
                 objectName: "subtitlePickerSheet"
                 open: detailPage.subtitlePickerVisible
-                cardWidth: 236
-                cardHeight: 148
+                cardWidth: Theme.wide ? 380 : Theme.px(236)
+                cardHeight: Theme.py(148)
                 icon: "captions"
                 title: "选择字幕"
                 subtitle: controller && controller.subtitleList && controller.subtitleList.length > 0
@@ -1683,12 +1613,12 @@ Rectangle {
                     anchors.fill: parent
                     model: controller ? controller.subtitleList : []
                     clip: true
-                    spacing: 4
+                    spacing: Theme.py(4)
                     boundsBehavior: Flickable.StopAtBounds
 
                     header: Item {
                         width: subtitleListDialog.width
-                        height: 34
+                        height: Theme.py(34)
                         readonly property bool noneSelected: !controller || controller.selectedSubtitleId <= 0
 
                         Rectangle {
@@ -1696,8 +1626,8 @@ Rectangle {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            height: 30
-                            radius: 8
+                            height: Theme.py(30)
+                            radius: Theme.px(8)
                             color: noSubArea.pressed ? Theme.border
                                  : parent.noneSelected ? Theme.accentTint : Theme.bgTertiary
                             border.color: parent.noneSelected ? Theme.accentLine : "transparent"
@@ -1708,23 +1638,23 @@ Rectangle {
 
                             Components.Glyph {
                                 anchors.left: parent.left
-                                anchors.leftMargin: 9
+                                anchors.leftMargin: Theme.px(9)
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 14
+                                width: Theme.py(14)
                                 name: parent.parent.noneSelected ? "check" : "circle"
                                 ink: parent.parent.noneSelected ? Theme.primaryLight : Theme.textTertiary
                             }
 
                             Text {
                                 anchors.left: parent.left
-                                anchors.leftMargin: 28
+                                anchors.leftMargin: Theme.px(28)
                                 anchors.right: parent.right
-                                anchors.rightMargin: 10
+                                anchors.rightMargin: Theme.px(10)
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "不使用字幕"
                                 color: parent.parent.noneSelected ? Theme.bright : Theme.textPrimary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontNormal
                                 font.weight: parent.parent.noneSelected ? Font.Medium : Font.Normal
                                 elide: Text.ElideRight
                             }
@@ -1744,22 +1674,22 @@ Rectangle {
                         width: subtitleListDialog.width
                         readonly property bool noSubs: !controller || !controller.subtitleList || controller.subtitleList.length === 0
                         visible: noSubs
-                        height: noSubs ? 44 : 0
+                        height: noSubs ? Theme.py(44) : 0
 
                         Text {
                             anchors.centerIn: parent
                             text: "该视频暂无外挂字幕"
                             color: Theme.textTertiary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontBody
                         }
                     }
 
                     delegate: Rectangle {
                         objectName: "subtitleOption_" + index
                         width: subtitleListDialog.width
-                        height: 30
-                        radius: 8
+                        height: Theme.py(30)
+                        radius: Theme.px(8)
                         readonly property var subtitleId: modelData.subtitleId || modelData.id || 0
                         readonly property bool isSelected: !!controller && subtitleId > 0 && controller.selectedSubtitleId === subtitleId
                         readonly property bool isAi: String(modelData.lan || "").indexOf("ai-") === 0
@@ -1773,23 +1703,23 @@ Rectangle {
 
                         Components.Glyph {
                             anchors.left: parent.left
-                            anchors.leftMargin: 9
+                            anchors.leftMargin: Theme.px(9)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 14
+                            width: Theme.py(14)
                             name: parent.isSelected ? "check" : "captions"
                             ink: parent.isSelected ? Theme.primaryLight : Theme.textSecondary
                         }
 
                         Text {
                             anchors.left: parent.left
-                            anchors.leftMargin: 28
+                            anchors.leftMargin: Theme.px(28)
                             anchors.right: aiTag.visible ? aiTag.left : parent.right
-                            anchors.rightMargin: aiTag.visible ? 6 : 10
+                            anchors.rightMargin: aiTag.visible ? Theme.px(6) : Theme.px(10)
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData.lan_doc || modelData.lan || ("字幕 " + (index + 1))
                             color: parent.isSelected ? Theme.bright : Theme.textPrimary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.fontNormal
                             font.weight: parent.isSelected ? Font.Medium : Font.Normal
                             elide: Text.ElideRight
                         }
@@ -1798,11 +1728,11 @@ Rectangle {
                             id: aiTag
                             visible: parent.isAi
                             anchors.right: parent.right
-                            anchors.rightMargin: 8
+                            anchors.rightMargin: Theme.px(8)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 22
-                            height: 14
-                            radius: 4
+                            width: Theme.px(22)
+                            height: Theme.py(14)
+                            radius: Theme.px(4)
                             color: Theme.bgSecondary
                             border.color: Theme.border
 
@@ -1811,7 +1741,7 @@ Rectangle {
                                 text: "AI"
                                 color: Theme.textTertiary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 8
+                                font.pixelSize: Theme.fontSmall
                             }
                         }
 
@@ -1849,7 +1779,7 @@ Rectangle {
                 id: coinPickerSheet
                 objectName: "coinPickerSheet"
                 open: detailPage.coinPickerVisible
-                cardWidth: 222
+                cardWidth: Theme.wide ? 360 : Theme.px(222)
                 icon: "coin"
                 title: "投币支持"
                 subtitle: controller && controller.loggedIn && controller.userCoins !== undefined
@@ -1858,11 +1788,11 @@ Rectangle {
 
                 Column {
                     width: parent.width
-                    spacing: 6
+                    spacing: Theme.py(6)
 
                     Row {
                         width: parent.width
-                        spacing: 6
+                        spacing: Theme.px(6)
 
                         Repeater {
                             model: [1, 2]
@@ -1870,9 +1800,9 @@ Rectangle {
                             Rectangle {
                                 id: coinOptionCard
                                 objectName: "coinOption_" + modelData
-                                width: (parent.width - 6) / 2
-                                height: 54
-                                radius: 9
+                                width: (parent.width - parent.spacing) / 2
+                                height: Theme.py(54)
+                                radius: Theme.px(9)
                                 color: coinChooseArea.pressed ? Theme.accentTint : Theme.bgTertiary
                                 border.color: coinChooseArea.pressed ? Theme.accentLine : Theme.border
                                 border.width: 1
@@ -1883,8 +1813,8 @@ Rectangle {
 
                                 Components.Glyph {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    y: modelData > 1 ? 7 : 8
-                                    width: modelData > 1 ? 24 : 22
+                                    y: modelData > 1 ? Theme.py(7) : Theme.py(8)
+                                    width: modelData > 1 ? Theme.py(24) : Theme.py(22)
                                     name: modelData > 1 ? "coins" : "coin"
                                     ink: Theme.primaryLight
                                 }
@@ -1892,11 +1822,11 @@ Rectangle {
                                 Text {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    y: 34
+                                    y: Theme.py(34)
                                     text: modelData + " 枚硬币"
                                     color: Theme.bright
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.fontNormal
                                     font.weight: Font.Medium
                                     horizontalAlignment: Text.AlignHCenter
                                 }
@@ -1918,8 +1848,8 @@ Rectangle {
                     Rectangle {
                         objectName: "coinAlsoLikeToggle"
                         width: parent.width
-                        height: 26
-                        radius: 8
+                        height: Theme.py(26)
+                        radius: Theme.px(8)
                         color: coinLikeArea.pressed
                                ? Theme.border
                                : (detailPage.coinSelectLike ? Theme.accentTint : Theme.bgTertiary)
@@ -1931,12 +1861,12 @@ Rectangle {
 
                         Row {
                             anchors.left: parent.left
-                            anchors.leftMargin: 9
+                            anchors.leftMargin: Theme.px(9)
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                            spacing: Theme.px(6)
 
                             Components.Glyph {
-                                width: 13
+                                width: Theme.py(13)
                                 name: "thumbs-up"
                                 filled: detailPage.coinSelectLike
                                 ink: detailPage.coinSelectLike ? Theme.primaryLight : Theme.textTertiary
@@ -1947,18 +1877,18 @@ Rectangle {
                                 text: "同时点赞视频"
                                 color: detailPage.coinSelectLike ? Theme.textPrimary : Theme.textSecondary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontNormal
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
 
                         Rectangle {
                             anchors.right: parent.right
-                            anchors.rightMargin: 9
+                            anchors.rightMargin: Theme.px(9)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 14
-                            height: 14
-                            radius: 4
+                            width: Theme.py(14)
+                            height: Theme.py(14)
+                            radius: Theme.px(4)
                             color: detailPage.coinSelectLike ? Theme.primary : "transparent"
                             border.color: detailPage.coinSelectLike ? Theme.primary : Theme.borderLight
                             border.width: 1
@@ -1966,7 +1896,7 @@ Rectangle {
 
                             Components.Glyph {
                                 anchors.centerIn: parent
-                                width: 10
+                                width: Theme.py(10)
                                 name: "check"
                                 ink: Theme.textOnPrimary
                                 visible: detailPage.coinSelectLike
@@ -2009,8 +1939,8 @@ Rectangle {
                                                  : (folderModel.count !== undefined ? folderModel.count
                                                     : (folderModel.length !== undefined ? folderModel.length : 0))
                 open: detailPage.favoritePickerVisible
-                cardWidth: 236
-                cardHeight: 148
+                cardWidth: Theme.wide ? 380 : Theme.px(236)
+                cardHeight: Theme.py(148)
                 icon: "star"
                 title: "收藏到"
                 subtitle: folderCount > 0 ? (folderCount + " 个") : ""
@@ -2021,15 +1951,15 @@ Rectangle {
                     anchors.fill: parent
                     model: favoritePickerSheet.folderModel
                     clip: true
-                    spacing: 4
+                    spacing: Theme.py(4)
                     boundsBehavior: Flickable.StopAtBounds
                     visible: count > 0
 
                     delegate: Rectangle {
                         objectName: "favoriteFolderOption_" + index
                         width: favoriteFolderListDialog.width
-                        height: 32
-                        radius: 8
+                        height: Theme.py(32)
+                        radius: Theme.px(8)
                         color: favChooseArea.pressed ? Theme.accentTint : Theme.bgTertiary
                         border.color: favChooseArea.pressed ? Theme.accentLine : "transparent"
                         border.width: 1
@@ -2049,43 +1979,43 @@ Rectangle {
 
                         Components.Glyph {
                             anchors.left: parent.left
-                            anchors.leftMargin: 9
+                            anchors.leftMargin: Theme.px(9)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 14
+                            width: Theme.py(14)
                             name: "folder-open"
                             ink: Theme.primaryLight
                         }
 
                         Text {
                             anchors.left: parent.left
-                            anchors.leftMargin: 28
+                            anchors.leftMargin: Theme.px(28)
                             anchors.right: folderCountText.left
-                            anchors.rightMargin: 6
+                            anchors.rightMargin: Theme.px(6)
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.folderTitle || "默认收藏夹"
                             color: Theme.textPrimary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.fontNormal
                             elide: Text.ElideRight
                         }
 
                         Text {
                             id: folderCountText
                             anchors.right: folderAddGlyph.left
-                            anchors.rightMargin: 4
+                            anchors.rightMargin: Theme.px(4)
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.folderMediaCount + " 项"
                             color: Theme.textTertiary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.fontBody
                         }
 
                         Components.Glyph {
                             id: folderAddGlyph
                             anchors.right: parent.right
-                            anchors.rightMargin: 8
+                            anchors.rightMargin: Theme.px(8)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 12
+                            width: Theme.py(12)
                             name: "plus"
                             ink: favChooseArea.pressed ? Theme.primaryLight : Theme.textTertiary
                         }
@@ -2103,12 +2033,12 @@ Rectangle {
 
                 Column {
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: Theme.py(6)
                     visible: favoriteFolderListDialog.count === 0
 
                     Components.Glyph {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 18
+                        width: Theme.px(18)
                         name: favoritePickerSheet.folderModel && favoritePickerSheet.folderModel.loading
                               ? "loader-circle" : "folder-open"
                         ink: favoritePickerSheet.folderModel && favoritePickerSheet.folderModel.loading
@@ -2122,7 +2052,7 @@ Rectangle {
                               ? "正在加载收藏夹…" : "暂无可用收藏夹"
                         color: Theme.textSecondary
                         font.family: Theme.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.fontNormal
                     }
                 }
             }

@@ -7,8 +7,8 @@ import ".."
 
 Rectangle {
     id: commentsPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     // 字体清晰度：在小字号+深色背景下，NativeRendering+强 Hinting 容易出现横竖笔画粗细不一致。
@@ -16,7 +16,7 @@ Rectangle {
     readonly property int _textRenderType: Text.QtRendering
     readonly property int _hinting: Font.PreferNoHinting
     readonly property bool _textAA: true
-    readonly property int _commentBodyFontSize: Theme.fontBody + 2
+    readonly property int _commentBodyFontSize: Theme.fontBody + Theme.px(2)
     readonly property color _pageTopGlow: Theme.bgPrimary
     readonly property color _pageBottomGlow: Theme.bgPrimary
     readonly property color _panelFill: Theme.bgSecondary
@@ -25,10 +25,11 @@ Rectangle {
     readonly property color _cardFillStrong: Theme.bgCardHover
     readonly property color _chipFill: Theme.accentTint
     readonly property color _mutedText: Theme.textTertiary
-    readonly property int _headerHeight: 30
-    readonly property int _metaStripHeight: 22
-    readonly property int _commentPictureWidth: 96
-    readonly property int _commentPictureHeight: 51
+    readonly property int _headerHeight: Theme.py(30)
+    readonly property int _metaStripHeight: Theme.py(22)
+    readonly property int _commentPictureWidth: Theme.px(96)
+    readonly property int _commentPictureHeight: Theme.py(51)
+    readonly property int _listContentW: Theme.wide ? Math.min(width - Theme.px(24), 680) : Math.max(0, width - 12)
 
     property var controller: null
     property var rootRef: null
@@ -228,7 +229,7 @@ Rectangle {
 
     function playViewModeTransition(forward) {
         viewModeTransition.stop()
-        viewOffsetX = forward ? 12 : -12
+        viewOffsetX = forward ? Theme.pageShift : -Theme.pageShift
         viewModeTransition.from = viewOffsetX
         viewModeTransition.start()
     }
@@ -460,18 +461,16 @@ Rectangle {
         id: commentList
         anchors.top: headerWrap.bottom
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 6
-        anchors.rightMargin: 6
-        anchors.bottomMargin: 4
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: commentsPage._listContentW
+        anchors.bottomMargin: Theme.py(4)
         model: controller && commentsPage.commentsModelAttached ? controller.comments.commentModel() : null
-        spacing: 5
+        spacing: Theme.py(5)
         clip: true
         // 不开 reuseItems（默认即 false）：每条有独立的 bodyExpanded 状态，复用会串
-        cacheBuffer: 360
-        displayMarginBeginning: 120
-        displayMarginEnd: 240
+        cacheBuffer: Theme.py(360)
+        displayMarginBeginning: Theme.py(120)
+        displayMarginEnd: Theme.py(240)
         visible: viewMode === 0
         transform: Translate { x: commentsPage.viewOffsetX }
         onMovementStarted: commentsPage.deferCommentImages()
@@ -479,7 +478,7 @@ Rectangle {
         onFlickEnded: commentsPage.resumeCommentImagesSoon()
         onMovementEnded: {
             commentsPage.resumeCommentImagesSoon()
-            if (contentY + height >= contentHeight - 18) {
+            if (contentY + height >= contentHeight - Theme.py(18)) {
                 commentsPage.requestMoreCommentsIfNeeded()
             }
         }
@@ -516,8 +515,8 @@ Rectangle {
             }
 
             width: commentList.width
-            height: realRow.height + 12
-            radius: 12
+            height: realRow.height + Theme.py(12)
+            radius: Theme.px(12)
             color: pinned ? Theme.withAlpha(_cardFillStrong, 0.98) : Theme.withAlpha(_cardFill, 0.98)
             border.color: pinned ? Theme.withAlpha(Theme.primary, 0.34) : Theme.withAlpha(_panelBorder, 0.9)
             border.width: 1
@@ -527,21 +526,22 @@ Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.leftMargin: 6
-                anchors.rightMargin: 6
-                anchors.topMargin: 6
+                anchors.leftMargin: Theme.px(6)
+                anchors.rightMargin: Theme.px(6)
+                anchors.topMargin: Theme.py(6)
                 height: realRow.height
 
                 Row {
                     id: realRow
                     width: parent.width
-                    spacing: 6
+                    spacing: Theme.px(6)
 
                         Rectangle {
+                            id: commentAvatarBox
                             objectName: "commentAvatar_" + index
-                            width: 22
-                            height: 22
-                            radius: 11
+                            width: Theme.py(22)
+                            height: Theme.py(22)
+                            radius: height / 2
                             color: Theme.bgTertiary
 
                             Image {
@@ -557,7 +557,7 @@ Rectangle {
 
                             MouseArea {
                                 anchors.fill: parent
-                                anchors.margins: -4
+                                anchors.margins: -Theme.px(4)
                                 enabled: Number(model.mid || 0) > 0
                                 onClicked: commentsPage.openUserProfile(model.mid)
                             }
@@ -565,21 +565,22 @@ Rectangle {
 
                         Column {
                             id: commentBodyColumn
-                            width: parent.width - 28
-                            spacing: 4
+                            width: Math.max(0, parent.width - commentAvatarBox.width - parent.spacing)
+                            spacing: Theme.py(4)
 
                             Row {
                                 width: parent.width
-                                spacing: 4
+                                spacing: Theme.px(4)
 
                                 Text {
-                                    width: Math.min(90, implicitWidth)
+                                    width: Math.min(Theme.wide ? Theme.px(180) : Theme.px(90), implicitWidth)
                                     text: model.userName || ""
                                     color: model.isVip ? Theme.accent : Theme.textPrimary
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontBody
                                     font.bold: true
                                     elide: Text.ElideRight
+                                    anchors.verticalCenter: parent.verticalCenter
                                     renderType: commentsPage._textRenderType
                                     font.hintingPreference: commentsPage._hinting
                                     antialiasing: commentsPage._textAA
@@ -587,9 +588,10 @@ Rectangle {
 
                                 Rectangle {
                                     visible: commentsPage.isOwner(model.mid)
-                                    width: ownerTagText.implicitWidth + 8
-                                    height: 12
-                                    radius: 6
+                                    width: ownerTagText.implicitWidth + Theme.px(8)
+                                    height: Theme.py(12)
+                                    radius: height / 2
+                                    anchors.verticalCenter: parent.verticalCenter
                                     color: Theme.withAlpha(Theme.accent, 0.18)
                                     border.color: Theme.withAlpha(Theme.accent, 0.28)
                                     border.width: 1
@@ -600,16 +602,17 @@ Rectangle {
                                         text: "UP"
                                         color: Theme.accent
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 7
+                                        font.pixelSize: Theme.fontTiny
                                         font.bold: true
                                     }
                                 }
 
                                 Rectangle {
                                     visible: (model.level || 0) > 0
-                                    width: levelText.implicitWidth + 8
-                                    height: 12
-                                    radius: 6
+                                    width: levelText.implicitWidth + Theme.px(8)
+                                    height: Theme.py(12)
+                                    radius: height / 2
+                                    anchors.verticalCenter: parent.verticalCenter
                                     color: Theme.withAlpha(commentsPage.levelAccent(model.level || 0), 0.16)
                                     border.color: Theme.withAlpha(commentsPage.levelAccent(model.level || 0), 0.30)
                                     border.width: 1
@@ -620,16 +623,17 @@ Rectangle {
                                         text: "Lv" + (model.level || 0)
                                         color: commentsPage.levelAccent(model.level || 0)
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 7
+                                        font.pixelSize: Theme.fontTiny
                                         font.bold: true
                                     }
                                 }
 
                                 Rectangle {
                                     visible: commentDelegate.pinned
-                                    width: topTagText.implicitWidth + 10
-                                    height: 13
-                                    radius: 6
+                                    width: topTagText.implicitWidth + Theme.px(10)
+                                    height: Theme.py(13)
+                                    radius: height / 2
+                                    anchors.verticalCenter: parent.verticalCenter
                                     color: Qt.rgba(0.23, 0.51, 0.96, 0.18)
                                     border.color: Qt.rgba(0.38, 0.70, 1.0, 0.36)
                                     border.width: 1
@@ -640,7 +644,7 @@ Rectangle {
                                         text: "TOP"
                                         color: Theme.primaryLight
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 7
+                                        font.pixelSize: Theme.fontTiny
                                         font.bold: true
                                     }
                                 }
@@ -667,7 +671,7 @@ Rectangle {
                                 // paintedHeight 判断，省掉原先仅用于测高的隐藏 Text
                                 property bool hasMore: commentBodyText.paintedHeight > previewHeight + 1
                                 width: parent.width
-                                spacing: 2
+                                spacing: Theme.py(2)
 
                                 Item {
                                     width: parent.width
@@ -708,7 +712,7 @@ Rectangle {
 
                                     MouseArea {
                                         anchors.fill: parent
-                                        anchors.margins: -4
+                                        anchors.margins: -Theme.px(4)
                                         onClicked: commentDelegate.bodyExpanded = !commentDelegate.bodyExpanded
                                     }
                                 }
@@ -716,13 +720,13 @@ Rectangle {
 
                             Row {
                                 width: parent.width
-                                spacing: 6
+                                spacing: Theme.px(6)
 
                                 Rectangle {
                                     visible: !!commentDelegate.cachedPictureUrl
                                     width: commentsPage._commentPictureWidth
                                     height: commentsPage._commentPictureHeight
-                                    radius: 8
+                                    radius: Theme.px(8)
                                     color: Theme.bgTertiary
                                     border.color: Theme.withAlpha(_panelBorder, 0.95)
                                     border.width: 1
@@ -748,27 +752,28 @@ Rectangle {
                                 }
 
                                 Item {
-                                    width: Math.max(0, parent.width - (commentDelegate.cachedPictureUrl ? commentsPage._commentPictureWidth + 6 : 0) - actionButtons.width)
+                                    width: Math.max(0, parent.width - (commentDelegate.cachedPictureUrl ? commentsPage._commentPictureWidth + Theme.px(6) : 0) - actionButtons.width - parent.spacing)
                                     height: 1
                                 }
 
                                 Row {
                                     id: actionButtons
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 4
+                                    spacing: Theme.px(4)
 
                                     Rectangle {
-                                        width: 30
-                                        height: Theme.touchMinSize
+                                        width: Math.max(Theme.px(30), likeBtnRow.implicitWidth + Theme.px(10))
+                                        height: Theme.py(28)
                                         radius: Theme.radiusMedium
                                         color: likeArea.pressed ? Theme.withAlpha(Theme.primary, 0.15) : "transparent"
 
                                         Row {
+                                            id: likeBtnRow
                                             anchors.centerIn: parent
-                                            spacing: 3
+                                            spacing: Theme.px(3)
 
                                             Components.Glyph {
-                                                width: 13; name: "thumbs-up"
+                                                width: Theme.px(13); name: "thumbs-up"
                                                 ink: commentDelegate.liked ? Theme.primaryLight : Theme.textTertiary
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
@@ -788,23 +793,24 @@ Rectangle {
                                         MouseArea {
                                             id: likeArea
                                             anchors.fill: parent
-                                            anchors.margins: -2
+                                            anchors.margins: -Theme.px(2)
                                             onClicked: commentsPage.toggleCommentLike(model.rpid, model.liked)
                                         }
                                     }
 
                                     Rectangle {
-                                        width: 32
-                                        height: Theme.touchMinSize
+                                        width: Math.max(Theme.px(32), replyBtnRow.implicitWidth + Theme.px(10))
+                                        height: Theme.py(28)
                                         radius: Theme.radiusMedium
                                         color: replyArea.pressed ? Theme.withAlpha(Theme.primary, 0.15) : "transparent"
 
                                         Row {
+                                            id: replyBtnRow
                                             anchors.centerIn: parent
-                                            spacing: 3
+                                            spacing: Theme.px(3)
 
                                             Components.Glyph {
-                                                width: 13; name: "messages-square"; ink: Theme.textTertiary
+                                                width: Theme.px(13); name: "messages-square"; ink: Theme.textTertiary
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
 
@@ -821,7 +827,7 @@ Rectangle {
                                         MouseArea {
                                             id: replyArea
                                             anchors.fill: parent
-                                            anchors.margins: -2
+                                            anchors.margins: -Theme.px(2)
                                             onClicked: {
                                                 commentsPage.openCommentDetail({
                                                     rpid: model.rpid || 0,
@@ -856,7 +862,7 @@ Rectangle {
                                                     && controller.comments && controller.comments.hasMore === false)
             readonly property bool noMore: !!(controller && controller.comments && controller.comments.hasMore === false)
             visible: commentList.count > 0 && (loadingMore || noMore)
-            height: visible ? 24 : 0
+            height: visible ? Theme.py(24) : 0
 
             Text {
                 anchors.centerIn: parent
@@ -872,7 +878,7 @@ Rectangle {
         Column {
             visible: commentsPage.initialCommentsRequested && commentList.count === 0 && controller && !commentsPage.isAnyCommentLoading()
             anchors.centerIn: parent
-            spacing: 2
+            spacing: Theme.py(2)
 
             Text {
                 text: "评论还没刷出来"
@@ -895,11 +901,9 @@ Rectangle {
     Item {
         anchors.top: headerWrap.bottom
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: 6
-        anchors.rightMargin: 6
-        anchors.bottomMargin: 4
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: commentsPage._listContentW
+        anchors.bottomMargin: Theme.py(4)
         visible: viewMode === 1
         transform: Translate { x: commentsPage.viewOffsetX }
 
@@ -909,21 +913,21 @@ Rectangle {
             clip: true
             boundsBehavior: Flickable.DragOverBounds
             // 不开 reuseItems（默认即 false）：delegate 用 Component.onCompleted 命令式加载图片，复用不会重跑、会残留旧项
-            cacheBuffer: 60
-            spacing: 5
+            cacheBuffer: Theme.py(60)
+            spacing: Theme.py(5)
             model: controller ? controller.comments.commentReplyModel() : null
 
             onMovementStarted: commentsPage.deferCommentImages()
             onFlickStarted: commentsPage.deferCommentImages()
             onFlickEnded: {
                 commentsPage.resumeCommentImagesSoon()
-                if (atYEnd || contentY + height >= contentHeight - 18) {
+                if (atYEnd || contentY + height >= contentHeight - Theme.py(18)) {
                     commentsPage.requestMoreRepliesIfNeeded()
                 }
             }
             onMovementEnded: {
                 commentsPage.resumeCommentImagesSoon()
-                if (atYEnd || contentY + height >= contentHeight - 18) {
+                if (atYEnd || contentY + height >= contentHeight - Theme.py(18)) {
                     commentsPage.requestMoreRepliesIfNeeded()
                 }
             }
@@ -939,26 +943,27 @@ Rectangle {
 
             header: Column {
                 width: replyDetailFlick.width
-                spacing: 5
+                spacing: Theme.py(5)
 
                 Rectangle {
                     width: parent.width
-                    height: detailHeaderColumn.height + 12
-                    radius: 12
+                    height: detailHeaderColumn.height + Theme.py(12)
+                    radius: Theme.px(12)
                     color: Theme.withAlpha(_cardFillStrong, 0.98)
                     border.color: Theme.withAlpha(Theme.primary, 0.24)
                     border.width: 1
 
                     Row {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 6
+                        anchors.margins: Theme.px(6)
+                        spacing: Theme.px(6)
 
                         Rectangle {
+                            id: replyRootAvatarBox
                             objectName: "replyRootAvatar"
-                            width: 24
-                            height: 24
-                            radius: 12
+                            width: Theme.py(24)
+                            height: Theme.py(24)
+                            radius: height / 2
                             color: Theme.bgTertiary
 
                             Image {
@@ -974,7 +979,7 @@ Rectangle {
 
                             MouseArea {
                                 anchors.fill: parent
-                                anchors.margins: -4
+                                anchors.margins: -Theme.px(4)
                                 enabled: !!(selectedComment && Number(selectedComment.mid || 0) > 0)
                                 onClicked: commentsPage.openUserProfile(selectedComment ? selectedComment.mid : 0)
                             }
@@ -982,22 +987,23 @@ Rectangle {
 
                         Column {
                             id: detailHeaderColumn
-                            width: parent.width - 30
-                            spacing: 4
+                            width: Math.max(0, parent.width - replyRootAvatarBox.width - parent.spacing)
+                            spacing: Theme.py(4)
 
                             Row {
                                 width: parent.width
-                                spacing: 4
+                                spacing: Theme.px(4)
 
                                 Text {
                                     id: detailUserNameText
-                                    width: Math.min(88, implicitWidth)
+                                    width: Math.min(Theme.wide ? Theme.px(180) : Theme.px(88), implicitWidth)
                                     text: selectedComment ? selectedComment.userName : ""
                                     color: selectedComment && selectedComment.isVip ? Theme.accent : Theme.textPrimary
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontBody
                                     font.bold: true
                                     elide: Text.ElideRight
+                                    anchors.verticalCenter: parent.verticalCenter
                                     renderType: commentsPage._textRenderType
                                     font.hintingPreference: commentsPage._hinting
                                     antialiasing: commentsPage._textAA
@@ -1006,9 +1012,10 @@ Rectangle {
                                 Rectangle {
                                     id: detailTopTag
                                     visible: selectedComment && selectedComment.pinned
-                                    width: detailTopTagText.implicitWidth + 10
-                                    height: 13
-                                    radius: 6
+                                    width: detailTopTagText.implicitWidth + Theme.px(10)
+                                    height: Theme.py(13)
+                                    radius: height / 2
+                                    anchors.verticalCenter: parent.verticalCenter
                                     color: Qt.rgba(0.23, 0.51, 0.96, 0.18)
                                     border.color: Qt.rgba(0.38, 0.70, 1.0, 0.36)
                                     border.width: 1
@@ -1019,19 +1026,20 @@ Rectangle {
                                         text: "TOP"
                                         color: Theme.primaryLight
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 7
+                                        font.pixelSize: Theme.fontTiny
                                         font.bold: true
                                     }
                                 }
 
                                 Text {
                                     id: detailTimeText
-                                    width: 50
+                                    width: Math.min(Theme.px(80), Math.max(Theme.px(50), implicitWidth))
                                     horizontalAlignment: Text.AlignRight
                                     text: selectedComment ? selectedComment.ctimeText : ""
                                     color: _mutedText
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontTiny
+                                    anchors.verticalCenter: parent.verticalCenter
                                     renderType: commentsPage._textRenderType
                                     font.hintingPreference: commentsPage._hinting
                                     antialiasing: commentsPage._textAA
@@ -1043,15 +1051,16 @@ Rectangle {
                                                     - (detailTopTag.visible ? detailTopTag.width : 0)
                                                     - detailTimeText.width
                                                     - detailLikeBadge.width
-                                                    - (detailTopTag.visible ? 20 : 16))
+                                                    - (detailTopTag.visible ? parent.spacing * 4 : parent.spacing * 3))
                                     height: 1
                                 }
 
                                 Rectangle {
                                     id: detailLikeBadge
-                                    width: detailLikeText.implicitWidth + 10
-                                    height: 14
-                                    radius: 7
+                                    width: detailLikeText.implicitWidth + Theme.px(10)
+                                    height: Theme.py(14)
+                                    radius: height / 2
+                                    anchors.verticalCenter: parent.verticalCenter
                                     color: selectedComment && selectedComment.liked
                                            ? Theme.withAlpha(Theme.primary, 0.25)
                                            : Theme.withAlpha(Theme.primary, 0.12)
@@ -1064,12 +1073,12 @@ Rectangle {
                                         text: "赞 " + commentsPage.compactCount(selectedComment ? selectedComment.likes : 0)
                                         color: selectedComment && selectedComment.liked ? Theme.primary : Theme.primaryLight
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: 7
+                                        font.pixelSize: Theme.fontTiny
                                     }
 
                                     MouseArea {
                                         anchors.fill: parent
-                                        anchors.margins: -2
+                                        anchors.margins: -Theme.px(2)
                                         onClicked: {
                                             if (selectedComment)
                                                 commentsPage.toggleCommentLike(selectedComment.rpid, selectedComment.liked)
@@ -1099,7 +1108,7 @@ Rectangle {
                                 visible: selectedComment && !!commentsPage.firstPicture(selectedComment.pictures)
                                 width: commentsPage._commentPictureWidth
                                 height: commentsPage._commentPictureHeight
-                                radius: 8
+                                radius: Theme.px(8)
                                 color: Theme.bgTertiary
                                 border.color: Theme.withAlpha(_panelBorder, 0.95)
                                 border.width: 1
@@ -1129,17 +1138,17 @@ Rectangle {
 
                 Rectangle {
                     width: parent.width
-                    height: 18
-                    radius: 9
+                    height: Theme.py(18)
+                    radius: height / 2
                     color: Theme.withAlpha(_chipFill, 0.92)
                     border.color: Theme.withAlpha(_panelBorder, 0.8)
                     border.width: 1
 
                     Row {
                         anchors.left: parent.left
-                        anchors.leftMargin: 8
+                        anchors.leftMargin: Theme.px(8)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: Theme.px(6)
 
                         Text {
                             text: "回复列表"
@@ -1166,8 +1175,8 @@ Rectangle {
 
             delegate: Rectangle {
                 width: replyDetailFlick.width
-                height: replyContent.height + 7
-                radius: 12
+                height: Math.max(replyAvatarBox.height, replyContent.height) + Theme.py(12)
+                radius: Theme.px(12)
                 color: Theme.withAlpha(_cardFill, 0.98)
                 border.color: Theme.withAlpha(_panelBorder, 0.9)
                 border.width: 1
@@ -1195,15 +1204,20 @@ Rectangle {
                 }
 
                 Row {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 6
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: Theme.px(6)
+                    anchors.rightMargin: Theme.px(6)
+                    anchors.topMargin: Theme.py(6)
+                    spacing: Theme.px(6)
 
                     Rectangle {
+                        id: replyAvatarBox
                         objectName: "replyItemAvatar_" + index
-                        width: 20
-                        height: 20
-                        radius: 10
+                        width: Theme.py(20)
+                        height: Theme.py(20)
+                        radius: height / 2
                         color: Theme.bgTertiary
 
                         Image {
@@ -1218,7 +1232,7 @@ Rectangle {
 
                         MouseArea {
                             anchors.fill: parent
-                            anchors.margins: -4
+                            anchors.margins: -Theme.px(4)
                             enabled: Number(model.mid || 0) > 0
                             onClicked: commentsPage.openUserProfile(model.mid)
                         }
@@ -1226,21 +1240,22 @@ Rectangle {
 
                     Column {
                         id: replyContent
-                        width: parent.width - 26
-                        spacing: 4
+                        width: Math.max(0, parent.width - replyAvatarBox.width - parent.spacing)
+                        spacing: Theme.py(4)
 
                         Row {
                             width: parent.width
-                            spacing: 4
+                            spacing: Theme.px(4)
 
                             Text {
-                                width: Math.min(84, implicitWidth)
+                                width: Math.min(Theme.wide ? Theme.px(160) : Theme.px(84), implicitWidth)
                                 text: model.userName || ""
                                 color: model.isVip ? Theme.accent : Theme.textPrimary
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSmall
                                 font.bold: true
                                 elide: Text.ElideRight
+                                anchors.verticalCenter: parent.verticalCenter
                                 renderType: commentsPage._textRenderType
                                 font.hintingPreference: commentsPage._hinting
                                 antialiasing: commentsPage._textAA
@@ -1248,9 +1263,10 @@ Rectangle {
 
                             Rectangle {
                                 visible: commentsPage.isOwner(model.mid)
-                                width: replyUpTagText.implicitWidth + 8
-                                height: 12
-                                radius: 6
+                                width: replyUpTagText.implicitWidth + Theme.px(8)
+                                height: Theme.py(12)
+                                radius: height / 2
+                                anchors.verticalCenter: parent.verticalCenter
                                 color: Theme.withAlpha(Theme.accent, 0.18)
                                 border.color: Theme.withAlpha(Theme.accent, 0.28)
                                 border.width: 1
@@ -1261,7 +1277,7 @@ Rectangle {
                                     text: "UP"
                                     color: Theme.accent
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 7
+                                    font.pixelSize: Theme.fontTiny
                                     font.bold: true
                                 }
                             }
@@ -1298,13 +1314,13 @@ Rectangle {
 
                         Row {
                             width: parent.width
-                            spacing: 6
+                            spacing: Theme.px(6)
 
                             Rectangle {
                                 visible: !!commentsPage.firstPicture(model.pictures)
                                 width: commentsPage._commentPictureWidth
                                 height: commentsPage._commentPictureHeight
-                                radius: 8
+                                radius: Theme.px(8)
                                 color: Theme.bgTertiary
                                 border.color: Theme.withAlpha(_panelBorder, 0.95)
                                 border.width: 1
@@ -1329,7 +1345,7 @@ Rectangle {
                                 icon: "thumbs-up"
                                 value: commentsPage.compactCount(model.likes || 0)
                                 active: !!model.liked
-                                width: 34
+                                width: Theme.px(38)
                                 anchors.verticalCenter: parent.verticalCenter
                                 onClicked: commentsPage.toggleCommentLike(model.rpid, model.liked)
                             }
@@ -1340,11 +1356,11 @@ Rectangle {
 
             footer: Column {
                 width: replyDetailFlick.width
-                spacing: 5
+                spacing: Theme.py(5)
 
                 Components.ListSkeleton {
                     width: parent.width
-                    height: 130
+                    height: Theme.py(130)
                     variant: "comment"
                     count: 2
                     visible: controller && controller.comments.commentReplyModel()
@@ -1373,8 +1389,8 @@ Rectangle {
                     color: Theme.textTertiary
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSmall
-                    topPadding: 2
-                    bottomPadding: 4
+                    topPadding: Theme.py(2)
+                    bottomPadding: Theme.py(4)
                 }
             }
         }
@@ -1409,11 +1425,11 @@ Rectangle {
             onClicked: fullscreenOverlay.close()
         }
 
-        // 全屏图片：屏幕只有 320x170，按屏幕尺寸解码即可
+        // 全屏图片：按实际屏幕尺寸解码
         Image {
             id: fullImage
             anchors.fill: parent
-            anchors.margins: 4
+            anchors.margins: Theme.px(4)
             z: 2
             scale: commentsPage.imageFullscreenVisible ? 1.0 : 0.94
             Behavior on scale {
@@ -1423,7 +1439,7 @@ Rectangle {
                 }
             }
             source: commentsPage.commentImageSource(commentsPage.fullscreenImageUrl)
-            sourceSize: Qt.size(320, 170)
+            sourceSize: Qt.size(Math.round(Theme.screenW), Math.round(Theme.screenH))
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             mipmap: true
@@ -1433,11 +1449,11 @@ Rectangle {
         Rectangle {
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 6
-            anchors.rightMargin: 8
-            width: 28
-            height: 26
-            radius: 8
+            anchors.topMargin: Theme.py(6)
+            anchors.rightMargin: Theme.px(8)
+            width: Theme.px(28)
+            height: Theme.py(26)
+            radius: Theme.px(8)
             z: 20
             color: closeArea.pressed
                    ? Theme.border
@@ -1450,7 +1466,7 @@ Rectangle {
 
             Components.Glyph {
                 anchors.centerIn: parent
-                width: 14
+                width: Theme.px(14)
                 name: "x"
                 ink: Theme.textPrimary
             }
@@ -1458,7 +1474,7 @@ Rectangle {
             MouseArea {
                 id: closeArea
                 anchors.fill: parent
-                anchors.margins: -4
+                anchors.margins: -Theme.px(4)
                 onClicked: fullscreenOverlay.close()
             }
         }
@@ -1477,11 +1493,12 @@ Rectangle {
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
         Components.ListSkeleton {
-            anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 6
-            anchors.topMargin: 2
-            anchors.bottomMargin: 4
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: commentsPage._listContentW
+            anchors.topMargin: Theme.py(2)
+            anchors.bottomMargin: Theme.py(4)
             variant: "comment"
             count: 2
         }
@@ -1489,10 +1506,10 @@ Rectangle {
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 6
-            height: 18
-            width: cancelTextItem.implicitWidth + 14
-            radius: 9
+            anchors.bottomMargin: Theme.py(6)
+            height: Theme.py(18)
+            width: cancelTextItem.implicitWidth + Theme.px(14)
+            radius: height / 2
             color: cancelArea.pressed
                    ? Theme.withAlpha(Theme.bgSecondary, 0.96)
                    : Theme.withAlpha(Theme.bgSecondary, 0.88)
@@ -1505,7 +1522,7 @@ Rectangle {
                 text: "取消"
                 color: Theme.textSecondary
                 font.family: Theme.fontFamily
-                font.pixelSize: 9
+                font.pixelSize: Theme.fontBody
             }
 
             MouseArea {

@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: seasonPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -237,8 +237,8 @@ Rectangle {
         title: seasonTitle.length > 0 ? seasonTitle : "合集"
         titleSuffix: seasonPage.totalText()
         showBack: true
-        titleSideReserve: 42
-        titleRightReserve: 108
+        titleSideReserve: Theme.px(42)
+        titleRightReserve: Theme.px(108)
         anchors.top: parent.top
         onBackClicked: seasonPage.backClicked()
         onHomeClicked: seasonPage.homeRequested()
@@ -246,12 +246,12 @@ Rectangle {
 
     Components.Action {
         id: sortTitleButton
-        width: 30; height: 26
+        width: Theme.px(30); height: Math.max(Theme.py(24), titleBar.height - 2)
         anchors.verticalCenter: titleBar.verticalCenter
-        anchors.right: parent.right; anchors.rightMargin: 40
+        anchors.right: parent.right; anchors.rightMargin: Theme.px(40)
         z: titleBar.z + 1
         icon: seasonPage.seasonSortOldestFirst ? "sort-ascending" : "sort-descending"
-        iconSize: 17
+        iconSize: Theme.py(17)
         flat: true
         enabled: !seasonPage.sortBusy
         Accessible.name: seasonPage.seasonSortOldestFirst ? "切换为倒序" : "切换为正序"
@@ -260,11 +260,11 @@ Rectangle {
 
     Components.Action {
         id: locateTitleButton
-        width: 30; height: 26
+        width: Theme.px(30); height: Math.max(Theme.py(24), titleBar.height - 2)
         anchors.verticalCenter: titleBar.verticalCenter
         anchors.right: sortTitleButton.left
         z: titleBar.z + 1
-        icon: "locate-fixed"; iconSize: 17
+        icon: "locate-fixed"; iconSize: Theme.py(17)
         flat: true
         busy: seasonPage.locatingLastWatched
         enabled: seasonPage.locateAvailable
@@ -277,14 +277,14 @@ Rectangle {
     Components.LoadMoreListView {
         id: seasonVideoList
         anchors.top: titleBar.bottom
-        anchors.topMargin: 4
+        anchors.topMargin: Theme.py(4)
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 8
-        spacing: 6
-        leftMargin: 8
-        rightMargin: 8
+        anchors.bottomMargin: Theme.py(8)
+        spacing: Theme.spacingNormal
+        leftMargin: Theme.spacingMedium
+        rightMargin: Theme.spacingMedium
         model: seasonPage.awaitingFreshData ? null : seasonPage.seasonModel
         // 页面级 seasonLoadingMore 兼作"定位上次观看"连拉链路的守卫，需并入 loading
         loading: seasonPage.isBusy || seasonPage.seasonLoadingMore
@@ -336,11 +336,11 @@ Rectangle {
                 visible: parent.current
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 4
-                anchors.rightMargin: 4
-                width: currentText.implicitWidth + 10
-                height: 16
-                radius: 8
+                anchors.topMargin: Theme.py(4)
+                anchors.rightMargin: Theme.px(4)
+                width: currentText.implicitWidth + Theme.px(10)
+                height: Theme.py(16)
+                radius: height / 2
                 color: Theme.primary
                 z: 3
 
@@ -359,11 +359,11 @@ Rectangle {
         Row {
             visible: seasonVideoList.count === 0 && seasonPage.isBusy
             anchors.left: parent.left
-            anchors.leftMargin: 8
+            anchors.leftMargin: Theme.spacingMedium
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+            spacing: Theme.spacingNormal
             Repeater {
-                model: 3
+                model: Theme.horizontalSkeletonCount
                 Components.VideoCardCompact {
                     height: seasonVideoList.height
                     placeholder: true

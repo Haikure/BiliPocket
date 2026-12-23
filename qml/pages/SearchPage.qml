@@ -5,8 +5,8 @@ import ".."
 
 Rectangle {
     id: searchPage
-    width: 320
-    height: 170
+    width: Theme.screenW
+    height: Theme.screenH
     color: Theme.bgPrimary
 
     property var controller: null
@@ -33,63 +33,69 @@ Rectangle {
     Item {
         id: searchBar
         width: parent.width
-        height: 38
+        height: Theme.py(38)
         z: 10
 
         Components.Action {
             id: searchBack
-            x: 8; y: 3; width: 31; height: 30; radius: 15
+            x: Theme.px(8)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.px(31); height: Theme.py(30); radius: height / 2
             icon: "chevron-left"
+            iconSize: Theme.py(18)
             onClicked: searchPage.backClicked()
             Accessible.name: "返回"
         }
         Components.HomeButton {
             id: searchHome
-            anchors.right: parent.right; anchors.rightMargin: 7
-            y: 3; height: 30
+            anchors.right: parent.right; anchors.rightMargin: Theme.px(7)
+            anchors.verticalCenter: parent.verticalCenter
+            height: Theme.py(30)
             onClicked: searchPage.homeRequested()
         }
         Components.Action {
             id: searchSubmit
-            anchors.right: searchHome.left; anchors.rightMargin: 5
-            y: 3; width: 48; height: 30
+            anchors.right: searchHome.left; anchors.rightMargin: Theme.px(5)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.wide ? Theme.px(60) : Theme.px(48); height: Theme.py(30)
             primary: true
             label: "搜索"
             onClicked: searchPage.doSearch()
         }
         Rectangle {
             id: searchInputBox
-            anchors.left: searchBack.right; anchors.leftMargin: 6
-            anchors.right: searchSubmit.left; anchors.rightMargin: 5
-            y: 3; height: 30; radius: 8
+            anchors.left: searchBack.right; anchors.leftMargin: Theme.px(6)
+            anchors.right: searchSubmit.left; anchors.rightMargin: Theme.px(5)
+            anchors.verticalCenter: parent.verticalCenter
+            height: Theme.py(30); radius: Theme.px(8)
             color: Theme.bgSecondary
             border.color: searchInputArea.pressed ? Theme.accentLine : Theme.border
             Behavior on border.color { ColorAnimation { duration: 100 } }
 
-            Components.Glyph { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 14; name: "search"; ink: Theme.textTertiary }
+            Components.Glyph { x: Theme.px(9); anchors.verticalCenter: parent.verticalCenter; width: Theme.py(14); name: "search"; ink: Theme.textTertiary }
             Text {
                 id: displayText
-                x: 29; width: parent.width - x - (searchInput.text.length ? 27 : 6)
+                x: Theme.px(29); width: Math.max(0, parent.width - x - (searchInput.text.length ? Theme.px(27) : Theme.px(6)))
                 anchors.verticalCenter: parent.verticalCenter
                 text: searchInput.text.length ? searchInput.text : "搜索视频、UP主"
                 color: searchInput.text.length ? Theme.textPrimary : Theme.textTertiary
                 font.family: Theme.fontFamily
-                font.pixelSize: 11
+                font.pixelSize: Theme.fontMedium
                 elide: Text.ElideRight
             }
             TextInput { id: searchInput; visible: false }
             MouseArea {
                 id: searchInputArea
                 anchors.fill: parent
-                anchors.rightMargin: searchInput.text.length ? 26 : 0
+                anchors.rightMargin: searchInput.text.length ? Theme.px(26) : 0
                 onClicked: searchKeyboard.open(searchInput.text)
             }
             Components.Action {
                 visible: searchInput.text.length > 0
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 26; height: 28
-                flat: true; icon: "x"; iconSize: 12
+                width: Theme.px(26); height: Theme.py(28)
+                flat: true; icon: "x"; iconSize: Theme.px(12)
                 ink: Theme.textSecondary
                 onClicked: { searchInput.text = ""; searchPage.showResults = false }
                 Accessible.name: "清除关键词"
@@ -115,7 +121,7 @@ Rectangle {
 
     function playSearchViewTransition(forward) {
         searchViewTransition.stop()
-        viewOffsetX = forward ? 12 : -12
+        viewOffsetX = forward ? Theme.pageShift : -Theme.pageShift
         searchViewTransition.from = viewOffsetX
         searchViewTransition.start()
     }
@@ -177,10 +183,10 @@ Rectangle {
             bottom: parent.bottom
             left: parent.left
             right: parent.right
-            topMargin: 4
-            leftMargin: 8
-            rightMargin: 8
-            bottomMargin: 4
+            topMargin: Theme.py(4)
+            leftMargin: Theme.spacingMedium
+            rightMargin: Theme.spacingMedium
+            bottomMargin: Theme.py(4)
         }
         contentHeight: hotSearchCol.height
         clip: true
@@ -190,7 +196,7 @@ Rectangle {
         Column {
             id: hotSearchCol
             width: parent.width
-            spacing: 2
+            spacing: Theme.py(2)
 
             // ─────────────────────────────────────
             // 搜索历史
@@ -198,55 +204,55 @@ Rectangle {
             Column {
                 id: historyColumn
                 width: parent.width
-                spacing: 2
+                spacing: Theme.py(2)
                 visible: searchInput.text.length === 0 && historyRepeater.count > 0
 
                 // 历史记录标题
                 Item {
                     width: parent.width
-                    height: 24
-                
+                    height: Theme.py(24)
+
                     Row {
                         anchors.left: parent.left
-                        anchors.leftMargin: 4
+                        anchors.leftMargin: Theme.px(4)
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-                
-                        Components.Glyph { width: 14; name: "history"; ink: Theme.primaryLight; anchors.verticalCenter: parent.verticalCenter }
+                        spacing: Theme.px(4)
+
+                        Components.Glyph { width: Theme.px(14); name: "history"; ink: Theme.primaryLight; anchors.verticalCenter: parent.verticalCenter }
                         Text {
                             text: "搜索历史"
                             color: Theme.textSecondary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.sp(12)
                             font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
-                
+
                     Rectangle {
                         id: clearHistoryBtn
                         anchors.right: parent.right
-                        anchors.rightMargin: 4
+                        anchors.rightMargin: Theme.px(4)
                         anchors.verticalCenter: parent.verticalCenter
-                        height: 18
-                        width: clearHistoryText.implicitWidth + 10
-                        radius: 9
+                        height: Theme.py(18)
+                        width: clearHistoryText.implicitWidth + Theme.px(10)
+                        radius: height / 2
                         visible: historyRepeater.count > 0
                         color: clearHistoryArea.pressed
                                ? Theme.bgCardHover : Theme.bgSecondary
-                
+
                         Row {
                             id: clearHistoryText
                             anchors.centerIn: parent
-                            spacing: 3
-                            Components.Glyph { width: 12; name: "trash-2"; ink: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: "清空"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: 9; anchors.verticalCenter: parent.verticalCenter }
+                            spacing: Theme.px(3)
+                            Components.Glyph { width: Theme.px(12); name: "trash-2"; ink: Theme.textSecondary; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: "清空"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; anchors.verticalCenter: parent.verticalCenter }
                         }
-                
+
                         MouseArea {
                             id: clearHistoryArea
                             anchors.fill: parent
-                            anchors.margins: -4
+                            anchors.margins: -Theme.px(4)
                             onClicked: {
                                 if (controller) controller.search.clearSearchHistory()
                             }
@@ -257,16 +263,16 @@ Rectangle {
                 // 历史记录项 (横向流动布局)
                 Flow {
                     width: parent.width
-                    spacing: 6
-                    
+                    spacing: Theme.px(6)
+
                     Repeater {
                         id: historyRepeater
                         model: controller ? controller.search.searchHistoryModel() : null
 
                         Rectangle {
-                            height: 24
-                            width: historyText.implicitWidth + 22 + (historyItemArea.pressed ? 12 : 0)
-                            radius: 8
+                            height: Theme.py(24)
+                            width: historyText.implicitWidth + Theme.px(22) + (historyItemArea.pressed ? Theme.px(12) : 0)
+                            radius: Theme.px(8)
                             color: historyItemArea.deleteArmed
                                    ? Theme.withAlpha(Theme.error, 0.13)
                                    : (historyItemArea.pressed ? Theme.bgCardHover : Theme.bgSecondary)
@@ -281,19 +287,19 @@ Rectangle {
 
                             Row {
                                 anchors.centerIn: parent
-                                spacing: 4
+                                spacing: Theme.px(4)
 
                                 Text {
                                     id: historyText
                                     text: model.display
                                     color: Theme.textSecondary
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.sp(12)
                                 }
 
                                 Components.Glyph {
                                     visible: historyItemArea.deleteArmed
-                                    width: 12
+                                    width: Theme.px(12)
                                     name: historyItemArea.deleteArmed ? "trash-2" : ""
                                     ink: Theme.error
                                     anchors.verticalCenter: parent.verticalCenter
@@ -338,16 +344,16 @@ Rectangle {
             // ─────────────────────────────────────
             // 标题
             Row {
-                spacing: 4
-                leftPadding: 4
-                bottomPadding: 2
+                spacing: Theme.px(4)
+                leftPadding: Theme.px(4)
+                bottomPadding: Theme.py(2)
 
-                Components.Glyph { width: 14; name: "flame"; ink: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                Components.Glyph { width: Theme.px(14); name: "flame"; ink: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
                 Text {
                     text: "热搜榜"
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.sp(12)
                     font.weight: Font.DemiBold
                 }
             }
@@ -355,77 +361,85 @@ Rectangle {
             Components.ListSkeleton {
                 id: hotSearchSkeleton
                 width: hotSearchCol.width
-                height: 112
+                height: Theme.py(112)
                 variant: "hotSearch"
                 count: 4
                 visible: hotSearchRepeater.count === 0
                          && (!searchPage.hotAreaAttached || !searchPage.hotSearchRequested || (controller && controller.isLoading))
             }
 
-            // 热搜项目
-            Repeater {
-                id: hotSearchRepeater
-                model: searchPage.hotAreaAttached && controller ? controller.search.hotSearchModel() : null
+            // 热搜项目（800x254 宽屏下自动两列排布，充分利用横向空间）
+            Grid {
+                width: hotSearchCol.width
+                columns: Theme.wide ? 2 : 1
+                columnSpacing: Theme.px(10)
+                rowSpacing: Theme.py(2)
+                readonly property real cellW: columns > 1 ? Math.max(0, (width - columnSpacing) / 2) : width
 
-                Rectangle {
-                    width: hotSearchCol.width
-                    height: 26
-                    radius: 6
-                    color: hotItemArea.pressed
-                    ? Theme.bgCardHover
-                    : "transparent"
+                Repeater {
+                    id: hotSearchRepeater
+                    model: searchPage.hotAreaAttached && controller ? controller.search.hotSearchModel() : null
 
-                    Behavior on color {
-                        ColorAnimation { duration: 80 }
-                    }
+                    Rectangle {
+                        width: parent.cellW
+                        height: Theme.py(26)
+                        radius: Theme.px(6)
+                        color: hotItemArea.pressed
+                        ? Theme.bgCardHover
+                        : "transparent"
 
-                    Row {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.leftMargin: 6
-                        spacing: 10
+                        Behavior on color {
+                            ColorAnimation { duration: 80 }
+                        }
 
-                        // 排名标签
-                        Rectangle {
-                            id: rankBadge
-                            readonly property color rankColor: index === 0 ? "#FF6B6B"
-                                                               : index === 1 ? "#FFA94D"
-                                                               : index === 2 ? "#FFD43B"
-                                                               : Theme.textTertiary
-                            width: 18
-                            height: 18
-                            radius: 4
+                        Row {
                             anchors.verticalCenter: parent.verticalCenter
-                            color: index < 3 ? Theme.withAlpha(rankColor, 0.16) : Theme.bgSecondary
+                            anchors.left: parent.left
+                            anchors.leftMargin: Theme.px(6)
+                            spacing: Theme.px(10)
 
+                            // 排名标签
+                            Rectangle {
+                                id: rankBadge
+                                readonly property color rankColor: index === 0 ? "#FF6B6B"
+                                                                   : index === 1 ? "#FFA94D"
+                                                                   : index === 2 ? "#FFD43B"
+                                                                   : Theme.textTertiary
+                                width: Theme.py(18)
+                                height: Theme.py(18)
+                                radius: Theme.px(4)
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: index < 3 ? Theme.withAlpha(rankColor, 0.16) : Theme.bgSecondary
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: (index + 1).toString()
+                                    color: rankBadge.rankColor
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontNormal
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            // 关键词
                             Text {
-                                anchors.centerIn: parent
-                                text: (index + 1).toString()
-                                color: rankBadge.rankColor
+                                text: model.keyword || ""
+                                color: Theme.textPrimary
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.weight: Font.Bold
+                                font.pixelSize: Theme.fontMedium
+                                elide: Text.ElideRight
+                                width: Math.max(0, parent.parent.width - rankBadge.width - Theme.px(26))
+                                anchors.verticalCenter: parent.verticalCenter
                             }
                         }
 
-                        // 关键词
-                        Text {
-                            text: model.keyword || ""
-                            color: Theme.textPrimary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
-                            width: hotSearchCol.width - 44
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    MouseArea {
-                        id: hotItemArea
-                        anchors.fill: parent
-                        onClicked: {
-                            searchInput.text = model.keyword;
-                            doSearch();
+                        MouseArea {
+                            id: hotItemArea
+                            anchors.fill: parent
+                            onClicked: {
+                                searchInput.text = model.keyword;
+                                doSearch();
+                            }
                         }
                     }
                 }
@@ -445,10 +459,10 @@ Rectangle {
             bottom: parent.bottom
             left: parent.left
             right: parent.right
-            margins: 6
+            margins: Theme.spacingNormal
         }
         model: controller ? controller.search.searchModel() : null
-        spacing: 10
+        spacing: Theme.px(10)
         boundsBehavior: Flickable.StopAtBounds
         // 守卫用 controller.isLoading，而非 model.loading
         loading: controller ? controller.isLoading : false
@@ -482,15 +496,15 @@ Rectangle {
                      && controller.search.searchModel().loading
                      && searchResultList.count === 0
             anchors.left: parent.left
-            anchors.leftMargin: 2
+            anchors.leftMargin: Theme.px(2)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
+            spacing: Theme.px(10)
             Repeater {
-                model: 3
+                model: Theme.horizontalSkeletonCount
                 Components.VideoCardCompact {
                     height: searchResultList.height
                     placeholder: true
-                            titleScale: 0.95
+                    titleScale: 0.95
                     infoSpacing: 0.5
                 }
             }
@@ -516,11 +530,11 @@ Rectangle {
             && controller
             && !controller.isLoading
             anchors.centerIn: parent
-            spacing: 6
+            spacing: Theme.py(6)
 
             Components.Glyph {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 24
+                width: Theme.px(24)
                 name: "inbox"
                 ink: Theme.textTertiary
                 opacity: 0.4
@@ -535,27 +549,27 @@ Rectangle {
                 }
                 color: Theme.textTertiary
                 font.family: Theme.fontFamily
-                font.pixelSize: 12
+                font.pixelSize: Theme.sp(12)
             }
 
             // 返回热搜按钮
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 80
-                height: 26
-                radius: 13
+                width: Theme.px(80)
+                height: Theme.py(26)
+                radius: height / 2
                 color: retryBtnArea.pressed
-                ? Qt.rgba(0, 0, 0, 0.08)
-                : Qt.rgba(0, 0, 0, 0.04)
+                ? Theme.bgCardHover
+                : Theme.bgSecondary
                 border.width: 1
-                border.color: Qt.rgba(0, 0, 0, 0.1)
+                border.color: Theme.border
 
                 Text {
                     anchors.centerIn: parent
                     text: "返回热搜"
                     color: Theme.textSecondary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.fontMedium
                 }
 
                 MouseArea {

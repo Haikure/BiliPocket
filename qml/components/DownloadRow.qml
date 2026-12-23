@@ -6,12 +6,12 @@ import "../js/ImageUrl.js" as ImageUrl
 
 Item {
     id: row
-    height: 52
+    height: Theme.py(52)
     property var task: ({})
     property bool queuePaused: false
     property real reveal: 0
     readonly property bool hasSourceFile: task.state === "complete" || !!(task.output && String(task.output).length > 0)
-    readonly property real maxReveal: hasSourceFile ? 108 : 54
+    readonly property real maxReveal: hasSourceFile ? Theme.px(108) : Theme.px(54)
     readonly property bool taskPaused: !!task.paused || (queuePaused && !task.runWhilePaused)
     readonly property bool controllable: task.state !== "complete" && task.state !== "deleting"
     readonly property bool transferring: task.state === "downloading" && !taskPaused
@@ -50,22 +50,22 @@ Item {
     Row {
         anchors.right: parent.right
         height: parent.height
-        spacing: 4
+        spacing: Theme.px(4)
         visible: row.reveal > 0
 
         Rectangle {
             objectName: "downloadRemoveRecordBtn"
             visible: row.hasSourceFile
-            width: 48; height: parent.height; radius: 9
+            width: Theme.px(48); height: parent.height; radius: Theme.px(9)
             color: removeRecordArea.pressed ? Theme.border : Theme.bgTertiary
             border.color: Theme.borderLight
             border.width: 1
             Column {
                 anchors.centerIn: parent
-                spacing: 2
+                spacing: Theme.py(2)
                 Components.Glyph {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 14
+                    width: Theme.px(14)
                     name: "x"
                     ink: Theme.textPrimary
                 }
@@ -74,7 +74,7 @@ Item {
                     text: "移出"
                     color: Theme.textPrimary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSmall
                 }
             }
             MouseArea {
@@ -91,14 +91,14 @@ Item {
         Rectangle {
             objectName: "downloadRemoveWithFilesBtn"
             visible: row.hasSourceFile
-            width: 52; height: parent.height; radius: 9
+            width: Theme.px(52); height: parent.height; radius: Theme.px(9)
             color: removeFilesArea.pressed ? Theme.error : Theme.withAlpha(Theme.error, 0.85)
             Column {
                 anchors.centerIn: parent
-                spacing: 2
+                spacing: Theme.py(2)
                 Components.Glyph {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 14
+                    width: Theme.px(14)
                     name: "trash-2"
                     ink: Theme.textOnPrimary
                 }
@@ -107,7 +107,7 @@ Item {
                     text: "删文件"
                     color: Theme.textOnPrimary
                     font.family: Theme.fontFamily
-                    font.pixelSize: 8
+                    font.pixelSize: Theme.fontSmall
                 }
             }
             MouseArea {
@@ -124,18 +124,18 @@ Item {
         Rectangle {
             objectName: "downloadRemoveBtn"
             visible: !row.hasSourceFile
-            width: 48; height: parent.height; radius: 9
+            width: Theme.px(48); height: parent.height; radius: Theme.px(9)
             color: trashArea.pressed ? Theme.error : Theme.withAlpha(Theme.error, 0.82)
             Components.Glyph {
                 anchors.centerIn: parent
-                width: 17
+                width: Theme.px(17)
                 name: "trash-2"
                 ink: Theme.textOnPrimary
             }
             MouseArea {
                 id: trashArea
                 anchors.fill: parent
-                enabled: !row.hasSourceFile && row.reveal > 28
+                enabled: !row.hasSourceFile && row.reveal > Theme.px(28)
                 onClicked: {
                     row.reveal = 0
                     row.removeRequested(row.task.id)
@@ -147,7 +147,7 @@ Item {
     Rectangle {
         id: card
         x: -row.reveal
-        width: row.width; height: row.height; radius: 9
+        width: row.width; height: row.height; radius: Theme.px(9)
         color: swipe.pressed && !swipe.moved ? Theme.bgCardHover : Theme.bgCard
         border.color: Theme.border
         border.width: 1
@@ -155,18 +155,20 @@ Item {
 
         Rectangle {
             id: coverBox
-            x: 5; y: 5; width: 72; height: 42; radius: 6
+            x: Theme.px(5); y: Theme.py(5)
+            width: Theme.px(72); height: card.height - Theme.py(10)
+            radius: Theme.px(6)
             color: Theme.bgTertiary
             Components.Glyph {
                 anchors.centerIn: parent
-                width: 20; name: "clapperboard"; ink: Theme.textTertiary
+                width: Theme.px(20); name: "clapperboard"; ink: Theme.textTertiary
                 visible: cover.status !== Image.Ready
             }
             Image {
                 id: cover
                 anchors.fill: parent
-                source: ImageUrl.sizedProviderSource(row.task.cover, 144, 84)
-                sourceSize: Qt.size(144,84)
+                source: ImageUrl.sizedProviderSource(row.task.cover, Theme.wide ? 216 : 144, Theme.wide ? 126 : 84)
+                sourceSize: Theme.wide ? Qt.size(216, 126) : Qt.size(144, 84)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true; smooth: true; mipmap: true
                 visible: false
@@ -174,48 +176,56 @@ Item {
             OpacityMask {
                 anchors.fill: parent
                 source: cover
-                maskSource: Rectangle { width: 72; height: 42; radius: 6; antialiasing: true }
+                maskSource: Rectangle { width: coverBox.width; height: coverBox.height; radius: coverBox.radius; antialiasing: true }
             }
         }
         Text {
-            x: 84; y: 5; width: parent.width - 92; height: 16
+            x: coverBox.x + coverBox.width + Theme.px(7)
+            y: Theme.py(5)
+            width: Math.max(0, parent.width - x - Theme.px(8))
+            height: Theme.py(16)
             text: row.task.title || "视频"
-            color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: 11
+            color: Theme.textPrimary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontMedium
             elide: Text.ElideRight
         }
         Row {
             id: badges
-            x: 84; y: 22; height: 13
-            spacing: 4
+            x: coverBox.x + coverBox.width + Theme.px(7)
+            y: Theme.py(22)
+            height: Theme.py(13)
+            spacing: Theme.px(4)
             Repeater {
                 model: [row.downloadKind, row.qualityLabel(row.downloadQuality)]
                 Rectangle {
-                    width: badgeText.implicitWidth + 8; height: 13; radius: 3
+                    width: badgeText.implicitWidth + Theme.px(8); height: badges.height; radius: Theme.px(3)
                     color: index === 0 ? Theme.accentTint : Theme.bgTertiary
                     Text {
                         id: badgeText
                         anchors.centerIn: parent
                         text: modelData
                         color: index === 0 ? Theme.primaryLight : Theme.textSecondary
-                        font.family: Theme.fontFamily; font.pixelSize: 8
+                        font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
                     }
                 }
             }
         }
         Text {
-            anchors.left: badges.right; anchors.leftMargin: 4
-            anchors.right: parent.right; anchors.rightMargin: 8
-            y: 22; height: 13
+            anchors.left: badges.right; anchors.leftMargin: Theme.px(4)
+            anchors.right: parent.right; anchors.rightMargin: Theme.px(8)
+            y: badges.y; height: badges.height
             visible: row.task.received > 0 || row.task.total > 0
             text: row.sizeLabel
             horizontalAlignment: Text.AlignRight
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             color: Theme.textSecondary
-            font.family: Theme.fontFamily; font.pixelSize: 8
+            font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
         }
         Text {
-            x: 84; y: 36; width: parent.width - 92; height: 12
+            x: coverBox.x + coverBox.width + Theme.px(7)
+            y: Theme.py(36)
+            width: Math.max(0, parent.width - x - Theme.px(8))
+            height: Theme.py(12)
             text: {
                 if (row.task.state === "complete") return "点击播放 · " + (row.task.status || "已完成")
                 if (!row.controllable) return row.task.status || "已完成"
@@ -226,7 +236,7 @@ Item {
             }
             elide: Text.ElideRight
             color: row.task.state === "error" ? Theme.error : Theme.textSecondary
-            font.family: Theme.fontFamily; font.pixelSize: 8
+            font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
         }
 
         // Draw the overlay inside the same rounded path. Rectangle.clip only
@@ -236,26 +246,29 @@ Item {
             anchors.fill: parent
             visible: row.showProgress
             onVisibleChanged: if (visible) requestPaint()
+            onWidthChanged: if (visible) requestPaint()
+            onHeightChanged: if (visible) requestPaint()
             onPaint: {
                 var c = getContext("2d"); c.clearRect(0,0,width,height)
-                c.save(); c.beginPath(); c.roundedRect(0,0,width,height,9,9); c.clip()
+                var r = card.radius
+                c.save(); c.beginPath(); c.roundedRect(0,0,width,height,r,r); c.clip()
                 c.fillStyle = Theme.withAlpha(Theme.success, 0.16)
                 c.fillRect(0,0,width*row.downloadProgress,height)
                 c.restore()
             }
         }
         Item {
-            x: 9; y: parent.height-3; width: parent.width-18; height: 2
+            x: card.radius; y: parent.height - Theme.py(3); width: Math.max(0, parent.width - card.radius * 2); height: Math.max(2, Theme.py(2))
             visible: row.merging
             clip: true
             Rectangle {
                 id: mergeBar
-                width: 62; height: 2; radius: 1; color: Theme.success
+                width: Theme.px(62); height: parent.height; radius: height / 2; color: Theme.success
                 SequentialAnimation on x {
                     running: row.merging && row.visible
                     loops: Animation.Infinite
-                    NumberAnimation { from: 0; to: card.width-80; duration: 650; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: card.width-80; to: 0; duration: 650; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: 0; to: Math.max(0, card.width - card.radius * 2 - mergeBar.width); duration: 650; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: Math.max(0, card.width - card.radius * 2 - mergeBar.width); to: 0; duration: 650; easing.type: Easing.InOutSine }
                 }
             }
         }
