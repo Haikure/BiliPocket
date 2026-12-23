@@ -65,7 +65,10 @@ ParsedVideoList parsePopularPayload(const QJsonObject &data, int page) {
   result.items.reserve(list.size());
   for (const QJsonValue &v : list) {
     if (v.isObject()) {
-      result.items.append(VideoListModel::parseVideoItem(v.toObject()));
+      VideoItem item = VideoListModel::parseVideoItem(v.toObject());
+      if (!item.bvid.trimmed().isEmpty()) {
+        result.items.append(std::move(item));
+      }
     }
   }
 
@@ -182,8 +185,10 @@ void BiliFeedModule::fetchPopular(int page, int pageSize) {
   QString apiPath = "/recommend";
 
   QMap<QString, QString> paramsRecommend;
-  // fresh_type: 3 表示换一换推荐，4 用于后续刷新
+  // fresh_type: 3 表示换一换推荐，4 用于后续翻页；fresh_idx 持续递增以确保每次刷新都拉取新批次
   paramsRecommend["fresh_type"] = (page <= 1) ? "3" : "4";
+  paramsRecommend["fresh_idx"] = QString::number(++m_recommendFreshIdx);
+  paramsRecommend["ps"] = QString::number(qBound(12, pageSize + 4, 30));
 
   VideoListModel *popularModel = m_controller->popularListModel();
 
@@ -194,12 +199,23 @@ void BiliFeedModule::fetchPopular(int page, int pageSize) {
       [this, popularModel](BiliController *self, ParsedVideoList result) {
         if (!popularModel || m_popularPage != result.page)
           return;
-        popularModel->appendItems(result.items);
+        QVector<VideoItem> filtered;
+        filtered.reserve(result.items.size());
+        QSet<QString> batchSeen;
+        for (const VideoItem &item : result.items) {
+          if (item.bvid.isEmpty() || batchSeen.contains(item.bvid))
+            continue;
+          if (result.page > 1 && popularModel->indexOfBvid(item.bvid) >= 0)
+            continue;
+          batchSeen.insert(item.bvid);
+          filtered.append(item);
+        }
+        popularModel->appendItems(filtered);
         popularModel->setHasMore(result.hasMore);
         popularModel->setLoading(false);
         self->setIsLoading(false);
 
-        if (result.items.isEmpty() && result.page == 1) {
+        if (filtered.isEmpty() && result.page == 1) {
           popularModel->setErrorMessage("暂无推荐视频");
         }
       },

@@ -424,142 +424,185 @@ void ContentApi::handleHotSearch(const Params &q, Callback cb) {
 
 void ContentApi::handleRecommend(const Params &q, Callback cb) {
   int freshType = 3;
+  int ps = 14;
+  int freshIdx = 0;
   QString err;
-  if (!getIntParam(q, QStringLiteral("fresh_type"), 0, 3, true, &freshType, &err)) {
+  if (!getIntParam(q, QStringLiteral("fresh_type"), 0, 3, true, &freshType, &err) ||
+      !getIntParam(q, QStringLiteral("ps"), 1, 14, true, &ps, &err) ||
+      !getIntParam(q, QStringLiteral("fresh_idx"), 0, 0, true, &freshIdx, &err)) {
     if (cb) cb(false, -1, err, {});
     return;
   }
+  ps = qBound(1, ps, 30);
+  if (freshIdx <= 0) {
+    freshIdx = ++m_recommendFreshIdx;
+  } else if (freshIdx > m_recommendFreshIdx) {
+    m_recommendFreshIdx = freshIdx;
+  }
+
   Params params;
   params.insert(QStringLiteral("fresh_type"), QString::number(freshType));
+  params.insert(QStringLiteral("fresh_idx"), QString::number(freshIdx));
+  params.insert(QStringLiteral("fresh_idx_1h"), QString::number(freshIdx));
+  params.insert(QStringLiteral("brush"), QString::number(freshIdx));
+  params.insert(QStringLiteral("ps"), QString::number(ps));
+  params.insert(QStringLiteral("feed_version"), QStringLiteral("V8"));
+  params.insert(QStringLiteral("y_num"), QStringLiteral("4"));
+  params.insert(QStringLiteral("fetch_row"), QString::number(1 + (freshIdx - 1) * 3));
 
   QPointer<ContentApi> self(this);
-  m_upstream->wbiRequest(
-      QStringLiteral("https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd"), params,
-      "GET", [self, cb = std::move(cb)](const UpstreamResponse &resp) mutable {
-        if (!resp.networkOk) {
-          if (cb) cb(false, resp.networkError ? resp.networkError : -1, resp.errorMessage, {});
-          return;
-        }
-        QJsonObject root;
-        if (!BiliUpstreamClient::parseBiliJson(resp.body, &root) ||
-            root.value(QStringLiteral("code")).toInt(-1) != 0) {
-          replyUpstreamJson(resp, cb);
-          return;
-        }
-        QJsonObject data = root.value(QStringLiteral("data")).toObject();
-        const QString msg = root.value(QStringLiteral("message")).toString();
+  auto sharedCb = std::make_shared<Callback>(std::move(cb));
 
-        // 扫描所有列表字段，按需补齐前 12 条视频的分P数量（最多 4 路并发）
-        struct Target {
-          QString listKey;
-          int index = 0;
-          qint64 aid = 0;
-          QString bvid;
-        };
-        QVector<Target> targets;
-        const QStringList listKeys = {QStringLiteral("item"), QStringLiteral("items"),
-                                      QStringLiteral("list"), QStringLiteral("result")};
-        for (const QString &lk : listKeys) {
-          if (!data.value(lk).isArray()) continue;
-          QJsonArray arr = data.value(lk).toArray();
-          bool mutated = false;
-          for (int i = 0; i < arr.size(); ++i) {
-            if (!arr.at(i).isObject()) continue;
-            QJsonObject item = arr.at(i).toObject();
-            const int existing = recommendPartCount(item);
-            if (existing > 0) {
-              item.insert(QStringLiteral("videos"), existing);
-              item.insert(QStringLiteral("part_count"), existing);
-              item.insert(QStringLiteral("page_count"), existing);
-              arr[i] = item;
-              mutated = true;
-              continue;
-            }
-            if (targets.size() >= 12) continue;
+  auto sendRequest = [self, params, sharedCb]() {
+    if (!self) return;
+    self->m_upstream->wbiRequest(
+        QStringLiteral("https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd"), params,
+        "GET", [self, sharedCb](const UpstreamResponse &resp) mutable {
+          Callback cb = std::move(*sharedCb);
+          if (!resp.networkOk) {
+            if (cb) cb(false, resp.networkError ? resp.networkError : -1, resp.errorMessage, {});
+            return;
+          }
+          QJsonObject root;
+          if (!BiliUpstreamClient::parseBiliJson(resp.body, &root) ||
+              root.value(QStringLiteral("code")).toInt(-1) != 0) {
+            replyUpstreamJson(resp, cb);
+            return;
+          }
+          QJsonObject data = root.value(QStringLiteral("data")).toObject();
+          const QString msg = root.value(QStringLiteral("message")).toString();
+
+          // 过滤非视频卡片（ad / login_card / live 等无 bvid 项），并按需补齐前 12 条视频的分P数量
+          struct Target {
+            QString listKey;
+            int index = 0;
             qint64 aid = 0;
             QString bvid;
-            if (recommendIdentity(item, &aid, &bvid)) {
-              targets.append({lk, i, aid, bvid});
-            }
-          }
-          if (mutated) data.insert(lk, arr);
-        }
-
-        if (targets.isEmpty() || !self) {
-          if (cb) cb(true, 0, msg, data);
-          return;
-        }
-
-        struct EnrichCtx {
-          QJsonObject data;
-          QString msg;
+          };
           QVector<Target> targets;
-          int nextIdx = 0;
-          int inFlight = 0;
-          Callback cb;
-          bool done = false;
-        };
-        auto ctx = std::make_shared<EnrichCtx>();
-        ctx->data = data;
-        ctx->msg = msg;
-        ctx->targets = targets;
-        ctx->cb = std::move(cb);
+          const QStringList listKeys = {QStringLiteral("item"), QStringLiteral("items"),
+                                        QStringLiteral("list"), QStringLiteral("result")};
+          for (const QString &lk : listKeys) {
+            if (!data.value(lk).isArray()) continue;
+            const QJsonArray rawArr = data.value(lk).toArray();
+            QJsonArray filtered;
+            bool mutated = false;
+            for (int i = 0; i < rawArr.size(); ++i) {
+              if (!rawArr.at(i).isObject()) {
+                mutated = true;
+                continue;
+              }
+              QJsonObject item = rawArr.at(i).toObject();
+              const QString goTo = item.value(QStringLiteral("goto")).toString().trimmed();
+              const QString bvidVal = item.value(QStringLiteral("bvid")).toString().trimmed();
+              if (bvidVal.isEmpty() || (!goTo.isEmpty() && goTo != QLatin1String("av"))) {
+                mutated = true;
+                continue;
+              }
+              const int outIdx = filtered.size();
+              const int existing = recommendPartCount(item);
+              if (existing > 0) {
+                item.insert(QStringLiteral("videos"), existing);
+                item.insert(QStringLiteral("part_count"), existing);
+                item.insert(QStringLiteral("page_count"), existing);
+                filtered.append(item);
+                mutated = true;
+                continue;
+              }
+              filtered.append(item);
+              if (targets.size() >= 12) continue;
+              qint64 aid = 0;
+              QString bvid;
+              if (recommendIdentity(item, &aid, &bvid)) {
+                targets.append({lk, outIdx, aid, bvid});
+              }
+            }
+            if (mutated) data.insert(lk, filtered);
+          }
 
-        auto launchNext = std::make_shared<std::function<void()>>();
-        std::weak_ptr<std::function<void()>> weakLaunch(launchNext);
-        *launchNext = [self, ctx, weakLaunch]() {
-          auto launchNext = weakLaunch.lock();
-          if (!launchNext) return;
-          if (ctx->done) return;
-          while (self && ctx->inFlight < 4 && ctx->nextIdx < ctx->targets.size()) {
-            const Target t = ctx->targets.at(ctx->nextIdx++);
-            ++ctx->inFlight;
-            Params p;
-            if (t.aid > 0) p.insert(QStringLiteral("aid"), QString::number(t.aid));
-            if (!t.bvid.isEmpty()) p.insert(QStringLiteral("bvid"), t.bvid);
-            self->m_upstream->request(
-                QStringLiteral("https://api.bilibili.com/x/web-interface/view"), p, "GET",
-                [ctx, t, launchNext](const UpstreamResponse &vr) {
-                  if (ctx->done) return;
-                  if (vr.canceled) {
-                    ctx->done = true;
-                    auto callback = std::move(ctx->cb);
-                    ctx->cb = {};
-                    if (callback) callback(false, vr.networkError, vr.errorMessage, {});
-                    return;
-                  }
-                  if (vr.networkOk) {
-                    QJsonObject vRoot;
-                    if (BiliUpstreamClient::parseBiliJson(vr.body, &vRoot) &&
-                        vRoot.value(QStringLiteral("code")).toInt(-1) == 0) {
-                      const int count = partCountFromObject(
-                          vRoot.value(QStringLiteral("data")).toObject());
-                      if (count > 0) {
-                        QJsonArray arr = ctx->data.value(t.listKey).toArray();
-                        if (t.index >= 0 && t.index < arr.size()) {
-                          QJsonObject item = arr.at(t.index).toObject();
-                          item.insert(QStringLiteral("videos"), count);
-                          item.insert(QStringLiteral("part_count"), count);
-                          item.insert(QStringLiteral("page_count"), count);
-                          arr[t.index] = item;
-                          ctx->data.insert(t.listKey, arr);
+          if (targets.isEmpty() || !self) {
+            if (cb) cb(true, 0, msg, data);
+            return;
+          }
+
+          struct EnrichCtx {
+            QJsonObject data;
+            QString msg;
+            QVector<Target> targets;
+            int nextIdx = 0;
+            int inFlight = 0;
+            Callback cb;
+            bool done = false;
+          };
+          auto ctx = std::make_shared<EnrichCtx>();
+          ctx->data = data;
+          ctx->msg = msg;
+          ctx->targets = targets;
+          ctx->cb = std::move(cb);
+
+          auto launchNext = std::make_shared<std::function<void()>>();
+          std::weak_ptr<std::function<void()>> weakLaunch(launchNext);
+          *launchNext = [self, ctx, weakLaunch]() {
+            auto launchNext = weakLaunch.lock();
+            if (!launchNext) return;
+            if (ctx->done) return;
+            while (self && ctx->inFlight < 4 && ctx->nextIdx < ctx->targets.size()) {
+              const Target t = ctx->targets.at(ctx->nextIdx++);
+              ++ctx->inFlight;
+              Params p;
+              if (t.aid > 0) p.insert(QStringLiteral("aid"), QString::number(t.aid));
+              if (!t.bvid.isEmpty()) p.insert(QStringLiteral("bvid"), t.bvid);
+              self->m_upstream->request(
+                  QStringLiteral("https://api.bilibili.com/x/web-interface/view"), p, "GET",
+                  [ctx, t, launchNext](const UpstreamResponse &vr) {
+                    if (ctx->done) return;
+                    if (vr.canceled) {
+                      ctx->done = true;
+                      auto callback = std::move(ctx->cb);
+                      ctx->cb = {};
+                      if (callback) callback(false, vr.networkError, vr.errorMessage, {});
+                      return;
+                    }
+                    if (vr.networkOk) {
+                      QJsonObject vRoot;
+                      if (BiliUpstreamClient::parseBiliJson(vr.body, &vRoot) &&
+                          vRoot.value(QStringLiteral("code")).toInt(-1) == 0) {
+                        const int count = partCountFromObject(
+                            vRoot.value(QStringLiteral("data")).toObject());
+                        if (count > 0) {
+                          QJsonArray arr = ctx->data.value(t.listKey).toArray();
+                          if (t.index >= 0 && t.index < arr.size()) {
+                            QJsonObject item = arr.at(t.index).toObject();
+                            item.insert(QStringLiteral("videos"), count);
+                            item.insert(QStringLiteral("part_count"), count);
+                            item.insert(QStringLiteral("page_count"), count);
+                            arr[t.index] = item;
+                            ctx->data.insert(t.listKey, arr);
+                          }
                         }
                       }
                     }
-                  }
-                  --ctx->inFlight;
-                  (*launchNext)();
-                });
-          }
-          if (ctx->inFlight == 0 && (ctx->nextIdx >= ctx->targets.size() || !self)) {
-            ctx->done = true;
-            auto callback = std::move(ctx->cb);
-            ctx->cb = {};
-            if (callback) callback(true, 0, ctx->msg, ctx->data);
-          }
-        };
-        (*launchNext)();
-      });
+                    --ctx->inFlight;
+                    (*launchNext)();
+                  });
+            }
+            if (ctx->inFlight == 0 && (ctx->nextIdx >= ctx->targets.size() || !self)) {
+              ctx->done = true;
+              auto callback = std::move(ctx->cb);
+              ctx->cb = {};
+              if (callback) callback(true, 0, ctx->msg, ctx->data);
+            }
+          };
+          (*launchNext)();
+        });
+  };
+
+  // 未登录刷新推荐依赖 buvid3 Cookie；若尚未获取到则先通过 spi 补齐后再请求
+  if (m_auth && m_auth->snapshot().buvid3.isEmpty()) {
+    m_auth->ensureBuvid3Async(m_upstream->nam(), std::move(sendRequest));
+    return;
+  }
+  sendRequest();
 }
 
 // ==================== 视频详情 / 播放地址 / 弹幕 / 评论 / 字幕 / 合并 ====================

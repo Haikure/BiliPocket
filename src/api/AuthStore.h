@@ -4,6 +4,7 @@
 #include <QMutex>
 #include <QObject>
 #include <QString>
+#include <QVector>
 #include <functional>
 
 class QNetworkAccessManager;
@@ -13,6 +14,7 @@ namespace BiliBackend {
 struct CookieStore {
   QString sessdata;
   QString buvid3;
+  QString buvid4;
   QString biliJct;
   QString dedeUserID;
   QString dedeUserIDCkMd5;
@@ -22,6 +24,7 @@ struct CookieStore {
 struct AuthSnapshot {
   QString sessdata;
   QString buvid3;
+  QString buvid4;
   QString biliJct;
   QString dedeUserID;
   QString dedeUserIDCkMd5;
@@ -41,7 +44,7 @@ public:
   // 加载磁盘 cookies.json 并初始化默认 WBI keys
   void loadFromDisk();
 
-  // 异步后台初始化：获取 bili_ticket -> 更新 WBI keys -> 补齐 buvid3 -> 检查并刷新 Cookie
+  // 异步后台初始化：补齐 buvid3/buvid4 -> 获取 bili_ticket -> 更新 WBI keys -> 检查并刷新 Cookie
   void initAsync(QNetworkAccessManager *nam, std::function<void()> onDone = nullptr);
   void ensureBuvid3Async(QNetworkAccessManager *nam, std::function<void()> onDone = nullptr);
 
@@ -50,6 +53,7 @@ public:
   void updateAuth(const QString &sessdata, const QString &buvid3, const QString &biliJct,
                   const QString &refreshToken, const QString &dedeUserID,
                   const QString &dedeUserIDCkMd5);
+  void updateBuvid(const QString &buvid3, const QString &buvid4);
   void clearAuth();
 
   void setWbiKeys(const QString &imgKey, const QString &subKey);
@@ -84,6 +88,8 @@ private:
   mutable QMutex m_mutex;
   AuthSnapshot m_state;
   QString m_cookiePath;
+  bool m_buvidInFlight = false;
+  QVector<std::function<void()>> m_buvidWaiters;
 };
 
 } // namespace BiliBackend

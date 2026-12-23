@@ -47,5 +47,6 @@ private:
   void fetchUserVideosAdvance(qint64 mid, int remainingPages, qint64 cursor, int ps, Callback cb);
   void finishUserInfoEnrichment(qint64 mid, QJsonObject baseResp, Callback cb);
   BiliSubtitleService *m_subtitles = nullptr;
+  int m_recommendFreshIdx = 0;
 };
 }

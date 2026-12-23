@@ -43,6 +43,7 @@ signals:
 private:
   BiliController *m_controller;
   int m_popularPage = 1;
+  int m_recommendFreshIdx = 0;
   QVariantList m_weeklySeriesList;
   int m_currentWeeklyNumber = 0;
   QString m_currentWeeklyTitle;

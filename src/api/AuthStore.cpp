@@ -186,6 +186,7 @@ void BiliAuthStore::loadFromDisk() {
   QMutexLocker locker(&m_mutex);
   m_state.sessdata = obj.value(QStringLiteral("sessdata")).toString();
   m_state.buvid3 = obj.value(QStringLiteral("buvid3")).toString();
+  m_state.buvid4 = obj.value(QStringLiteral("buvid4")).toString();
   m_state.biliJct = obj.value(QStringLiteral("bili_jct")).toString();
   m_state.dedeUserID = obj.value(QStringLiteral("dedeuserid")).toString();
   m_state.dedeUserIDCkMd5 = obj.value(QStringLiteral("dedeuserid_ckmd5")).toString();
@@ -198,6 +199,7 @@ bool BiliAuthStore::saveToDisk(const CookieStore &store) const {
   QJsonObject obj;
   obj.insert(QStringLiteral("sessdata"), store.sessdata);
   obj.insert(QStringLiteral("buvid3"), store.buvid3);
+  obj.insert(QStringLiteral("buvid4"), store.buvid4);
   obj.insert(QStringLiteral("bili_jct"), store.biliJct);
   obj.insert(QStringLiteral("dedeuserid"), store.dedeUserID);
   obj.insert(QStringLiteral("dedeuserid_ckmd5"), store.dedeUserIDCkMd5);
@@ -220,6 +222,7 @@ void BiliAuthStore::rebuildCookieHeaderLocked() {
   };
   add(QStringLiteral("SESSDATA"), m_state.sessdata);
   add(QStringLiteral("buvid3"), m_state.buvid3);
+  add(QStringLiteral("buvid4"), m_state.buvid4);
   add(QStringLiteral("bili_jct"), m_state.biliJct);
   add(QStringLiteral("DedeUserID"), m_state.dedeUserID);
   add(QStringLiteral("DedeUserID__ckMd5"), m_state.dedeUserIDCkMd5);
@@ -255,6 +258,7 @@ void BiliAuthStore::updateAuth(const QString &sessdata, const QString &buvid3,
       rebuildCookieHeaderLocked();
       toSave.sessdata = m_state.sessdata;
       toSave.buvid3 = m_state.buvid3;
+      toSave.buvid4 = m_state.buvid4;
       toSave.biliJct = m_state.biliJct;
       toSave.dedeUserID = m_state.dedeUserID;
       toSave.dedeUserIDCkMd5 = m_state.dedeUserIDCkMd5;
@@ -267,18 +271,51 @@ void BiliAuthStore::updateAuth(const QString &sessdata, const QString &buvid3,
   }
 }
 
+void BiliAuthStore::updateBuvid(const QString &buvid3, const QString &buvid4) {
+  CookieStore toSave;
+  bool changed = false;
+  {
+    QMutexLocker locker(&m_mutex);
+    auto updateField = [&](QString &dst, const QString &src) {
+      if (!src.isEmpty() && src != dst) {
+        dst = src;
+        changed = true;
+      }
+    };
+    updateField(m_state.buvid3, buvid3);
+    updateField(m_state.buvid4, buvid4);
+    if (changed) {
+      rebuildCookieHeaderLocked();
+      toSave.sessdata = m_state.sessdata;
+      toSave.buvid3 = m_state.buvid3;
+      toSave.buvid4 = m_state.buvid4;
+      toSave.biliJct = m_state.biliJct;
+      toSave.dedeUserID = m_state.dedeUserID;
+      toSave.dedeUserIDCkMd5 = m_state.dedeUserIDCkMd5;
+      toSave.refreshToken = m_state.refreshToken;
+    }
+  }
+  if (changed) {
+    saveToDisk(toSave);
+    qInfo() << "[BiliAuth] Updated and persisted buvid cookies";
+  }
+}
+
 void BiliAuthStore::clearAuth() {
+  CookieStore toSave;
   {
     QMutexLocker locker(&m_mutex);
     m_state.sessdata.clear();
-    m_state.buvid3.clear();
     m_state.biliJct.clear();
     m_state.dedeUserID.clear();
     m_state.dedeUserIDCkMd5.clear();
     m_state.refreshToken.clear();
+    // 保留设备指纹 buvid3/buvid4，确保退出登录后匿名推荐刷新与风控字段仍然有效
+    toSave.buvid3 = m_state.buvid3;
+    toSave.buvid4 = m_state.buvid4;
     rebuildCookieHeaderLocked();
   }
-  saveToDisk(CookieStore{});
+  saveToDisk(toSave);
   qInfo() << "[BiliAuth] Cleared login state and persisted";
 }
 
@@ -448,11 +485,11 @@ void BiliAuthStore::initAsync(QNetworkAccessManager *nam, std::function<void()> 
   QPointer<BiliAuthStore> self(this);
   QPointer<QNetworkAccessManager> safeNam(nam);
   qInfo() << "[BiliAuth] Initializing auth state asynchronously...";
-  fetchBiliTicketAsync(nam, [self, safeNam, onDone]() {
+  ensureBuvid3Async(nam, [self, safeNam, onDone]() {
     if (!self || !safeNam) return;
-    self->updateWbiKeysAsync(safeNam, [self, safeNam, onDone]() {
+    self->fetchBiliTicketAsync(safeNam, [self, safeNam, onDone]() {
       if (!self || !safeNam) return;
-      self->ensureBuvid3Async(safeNam, [self, safeNam, onDone]() {
+      self->updateWbiKeysAsync(safeNam, [self, safeNam, onDone]() {
         if (!self || !safeNam) return;
         self->refreshCookiesAsync(safeNam, [onDone]() {
           qInfo() << "[BiliAuth] Initialization completed";
@@ -538,36 +575,66 @@ void BiliAuthStore::updateWbiKeysAsync(QNetworkAccessManager *nam, std::function
 }
 
 void BiliAuthStore::ensureBuvid3Async(QNetworkAccessManager *nam, std::function<void()> next) {
-  if (!nam || !snapshot().buvid3.isEmpty()) {
+  const AuthSnapshot s = snapshot();
+  if (!nam || (!s.buvid3.isEmpty() && !s.buvid4.isEmpty())) {
     if (next) next();
     return;
   }
 
-  QNetworkRequest req(QUrl(QStringLiteral("https://www.bilibili.com/")));
-  applyAuthHeaders(req, snapshot().cookieHeader);
+  if (next) {
+    m_buvidWaiters.append(std::move(next));
+  }
+  if (m_buvidInFlight) {
+    return;
+  }
+  m_buvidInFlight = true;
+
+  auto finishAll = [this]() {
+    m_buvidInFlight = false;
+    auto waiters = std::move(m_buvidWaiters);
+    m_buvidWaiters.clear();
+    for (auto &fn : waiters) {
+      if (fn) fn();
+    }
+  };
+
+  QNetworkRequest req(QUrl(QStringLiteral("https://api.bilibili.com/x/frontend/finger/spi")));
+  applyAuthHeaders(req, s.cookieHeader);
+  req.setTransferTimeout(5000);
   QNetworkReply *reply = nam->get(req);
   if (!reply) {
-    if (next) next();
+    finishAll();
     return;
   }
 
   QPointer<BiliAuthStore> self(this);
-  connect(reply, &QNetworkReply::finished, this, [self, reply, next]() {
-    QString newBuvid3;
-    const QVariant setCookie = reply->header(QNetworkRequest::SetCookieHeader);
-    const QList<QNetworkCookie> cookies = qvariant_cast<QList<QNetworkCookie>>(setCookie);
-    for (const QNetworkCookie &ck : cookies) {
-      if (ck.name() == "buvid3") {
-        newBuvid3 = QString::fromUtf8(ck.value());
-        break;
-      }
-    }
+  connect(reply, &QNetworkReply::finished, this, [self, reply]() {
+    const QByteArray body = reply->readAll();
+    const auto err = reply->error();
     reply->deleteLater();
-    if (self && !newBuvid3.isEmpty()) {
-      self->updateAuth(QString(), newBuvid3, QString(), QString(), QString(), QString());
-      qInfo() << "[BiliAuth] buvid3 acquired";
+    if (!self) return;
+
+    if (err == QNetworkReply::NoError) {
+      const QJsonObject root = QJsonDocument::fromJson(body).object();
+      if (root.value(QStringLiteral("code")).toInt(-1) == 0) {
+        const QJsonObject data = root.value(QStringLiteral("data")).toObject();
+        const QString b3 = data.value(QStringLiteral("b_3")).toString().trimmed();
+        const QString b4 = data.value(QStringLiteral("b_4")).toString().trimmed();
+        if (!b3.isEmpty() || !b4.isEmpty()) {
+          self->updateBuvid(b3, b4);
+          qInfo() << "[BiliAuth] buvid3/buvid4 acquired via spi";
+        }
+      }
+    } else {
+      qWarning() << "[BiliAuth] spi request failed:" << err;
     }
-    if (next) next();
+
+    self->m_buvidInFlight = false;
+    auto waiters = std::move(self->m_buvidWaiters);
+    self->m_buvidWaiters.clear();
+    for (auto &fn : waiters) {
+      if (fn) fn();
+    }
   });
 }
 
