@@ -5,6 +5,7 @@
 #include <QMutex>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QVector>
 #include <atomic>
@@ -33,10 +34,14 @@ public:
   // 最终卸载时等待协作退出；常规取消操作只提交取消请求。
   void stop();
 
+  static QString makeTaskId(const QString &bvid, qint64 cid, int quality);
+  static QString publishedSuffixKey(const QString &taskId, int quality);
+
   QJsonObject snapshot() const;
   // Commands and disk work run in order on the download thread; completion returns to this object's thread.
   void enqueue(const QJsonObject &taskObj, CommandCallback onFinished = {});
   void control(const QString &action, const QString &id, CommandCallback onFinished = {});
+  void syncPublished();
 
 signals:
   void snapshotChanged(const QJsonObject &snapshot);
@@ -55,6 +60,8 @@ private:
   void resetPauseAfterRemoval();
   bool hasPublishedDownload(const DownloadTask &t, QString *errorOut) const;
   bool removePublishedFiles(const DownloadTask &t, QString *errorOut) const;
+  bool refreshPublishedKeysOnWorker();
+  void markPublishedKeyOnWorker(const DownloadTask &t);
   QString taskDir(const QString &id) const;
   static bool validTaskId(const QString &id);
 
@@ -75,6 +82,8 @@ private:
   bool m_snapshotDeliveryQueued = false;
   bool m_diskPaused = false;
   QVector<DownloadTask> m_tasks;
+  QSet<QString> m_publishedKeys;
+  qint64 m_lastPublishedScanMs = 0;
   QString m_storageError;
   QString m_activeId;
   quint64 m_activeGeneration = 0;

@@ -277,6 +277,7 @@ public:
             if (live.deleteOutput) {
               if (live.output.isEmpty() && !task.output.isEmpty()) live.output = task.output;
               m_mgr->removePublishedFiles(live, &delErr);
+              m_mgr->refreshPublishedKeysOnWorker();
             }
             QDir dir(m_mgr->taskDir(live.id));
             if (!delErr.isEmpty() || (dir.exists() && !dir.removeRecursively())) {
@@ -295,6 +296,7 @@ public:
             live.output = task.output;
             live.paused = false;
             live.runWhilePaused = false;
+            m_mgr->markPublishedKeyOnWorker(live);
           } else if (canceled || m_mgr->taskPaused(live)) {
             m_mgr->setWaitingState(live);
           } else {

@@ -154,6 +154,7 @@ Rectangle {
         if (!restoreCachedDetailIfAvailable()) {
             refreshDetail(true)
         }
+        syncDownloadPublishedStatus()
     }
 
     onSavedPartListXChanged: {
@@ -168,6 +169,98 @@ Rectangle {
     readonly property bool heroImagesActive: visible && _heroImagesReady
     readonly property bool relatedImagesActive: heroImagesActive && relatedExpanded && !relatedImagesDeferred && relatedSectionNearViewport
     readonly property bool detailContentReady: controller && controller.videoBvid === detailPage.bvid && controller.videoTitle.length > 0
+    readonly property var downloadQueueObj: controller ? controller.downloadQueue : null
+    readonly property int downloadQueueRevision: downloadQueueObj && downloadQueueObj.revision !== undefined
+                                                 ? downloadQueueObj.revision : 0
+    readonly property string activeDownloadVideoKey: detailContentReady && controller
+                                                     ? (detailPage.bvid + ":" + (controller.videoCid || 0) + ":" + detailPage.selectedQuality)
+                                                     : ""
+    readonly property var downloadStatus: {
+        // 依赖 downloadQueueRevision 实现队列/磁盘状态实时同步；
+        // 不以 visible 短路，避免异步预加载阶段（visible=false）先落为 none，
+        // 切入可见首帧再触发 ColorAnimation 导致已下载底色闪烁。
+        var _rev = downloadQueueRevision
+        if (!detailContentReady || !controller || !downloadQueueObj || !downloadQueueObj.taskStatusForVideo) {
+            return ({
+                state: "none",
+                taskId: "",
+                inQueue: false,
+                exactMatch: false,
+                quality: detailPage.selectedQuality,
+                progress: 0,
+                visualProgress: 0,
+                status: "",
+                kind: ""
+            })
+        }
+        var cid = controller.videoCid || 0
+        if (!detailPage.bvid || cid <= 0) {
+            return ({
+                state: "none",
+                taskId: "",
+                inQueue: false,
+                exactMatch: false,
+                quality: detailPage.selectedQuality,
+                progress: 0,
+                visualProgress: 0,
+                status: "",
+                kind: ""
+            })
+        }
+        return downloadQueueObj.taskStatusForVideo(detailPage.bvid, cid, detailPage.selectedQuality)
+    }
+
+    function syncDownloadPublishedStatus() {
+        if (downloadQueueObj && downloadQueueObj.syncPublished) {
+            downloadQueueObj.syncPublished()
+        }
+    }
+
+    function handleDownloadButtonClicked() {
+        if (!controller || !detailContentReady) return
+        var st = downloadStatus
+        var state = st ? (st.state || "none") : "none"
+        var taskId = st ? (st.taskId || "") : ""
+        var exact = st ? !!st.exactMatch : false
+        var inQueue = st ? !!st.inQueue : false
+
+        if (state === "error") {
+            if (inQueue && taskId.length > 0 && downloadQueueObj && downloadQueueObj.resumeTask) {
+                downloadQueueObj.resumeTask(taskId)
+                controller.toastMessage("正在重试下载")
+            } else {
+                controller.up.downloadVideoToDisk(detailPage.selectedQuality)
+            }
+            return
+        }
+        if (state === "paused") {
+            if (inQueue && taskId.length > 0 && downloadQueueObj && downloadQueueObj.resumeTask) {
+                downloadQueueObj.resumeTask(taskId)
+                controller.toastMessage("已继续下载")
+            } else {
+                controller.up.downloadVideoToDisk(detailPage.selectedQuality)
+            }
+            return
+        }
+        if (state === "complete") {
+            if (!exact) {
+                controller.up.downloadVideoToDisk(detailPage.selectedQuality)
+            } else {
+                controller.toastMessage("该视频已下载，长按管理缓存")
+            }
+            return
+        }
+        if (state === "queued" || state === "resolving" || state === "downloading"
+                || state === "merging" || state === "subtitle" || state === "saving") {
+            if (!exact) {
+                controller.up.downloadVideoToDisk(detailPage.selectedQuality)
+            } else {
+                controller.toastMessage("正在下载中，长按查看队列")
+            }
+            return
+        }
+        controller.up.downloadVideoToDisk(detailPage.selectedQuality)
+    }
 
     onRelatedExpandedChanged: {
         if (!relatedExpanded) {
@@ -824,16 +917,15 @@ Rectangle {
                             onTriggered: detailPage.commentsRequested()
                         }
 
-                        ToolButton {
+                        DownloadButton {
+                            id: detailDownloadButton
+                            objectName: "detailDownloadButton"
                             width: (parent.width - parent.spacing * 2) / 3
                             height: toolRowWrap.height
-                            iconType: "download"
-                            label: "下载"
-                            holdEnabled: true
+                            statusInfo: detailPage.downloadStatus
+                            videoKey: detailPage.activeDownloadVideoKey
                             onLongPressed: detailPage.downloadsRequested()
-                            onTriggered: {
-                                if (controller) controller.up.downloadVideoToDisk(detailPage.selectedQuality)
-                            }
+                            onTriggered: detailPage.handleDownloadButtonClicked()
                         }
 
                         ToolButton {
@@ -1544,6 +1636,214 @@ Rectangle {
     }
 
     // ═══════════════════════════════════════════════════════════
+    // DownloadButton 组件 - 详情页下载按钮（进度绿遮罩 / 失败红遮罩重试 / 完成打钩已下载）
+    // ═══════════════════════════════════════════════════════════
+    component DownloadButton: Rectangle {
+        id: btn
+        property var statusInfo: ({})
+        property string videoKey: ""
+        signal triggered()
+        signal longPressed()
+
+        readonly property string dlState: (statusInfo && statusInfo.state) ? String(statusInfo.state) : "none"
+        readonly property bool isComplete: dlState === "complete"
+        readonly property bool isError: dlState === "error"
+        readonly property bool isPaused: dlState === "paused"
+        readonly property bool isActiveProgress: dlState === "queued" || dlState === "resolving"
+                                                 || dlState === "downloading" || dlState === "merging"
+                                                 || dlState === "subtitle" || dlState === "saving"
+        readonly property bool showProgressMask: isActiveProgress || isPaused
+        readonly property real targetProgress: (statusInfo && statusInfo.visualProgress !== undefined)
+                                               ? Math.max(0, Math.min(1, Number(statusInfo.visualProgress)))
+                                               : 0
+        readonly property real rawProgress: (statusInfo && statusInfo.progress !== undefined)
+                                            ? Math.max(0, Math.min(1, Number(statusInfo.progress)))
+                                            : 0
+        readonly property int iconSize: Theme.py(14)
+        readonly property string iconName: isComplete ? "download-check" : "download"
+        readonly property string label: {
+            if (isComplete) return "已下载"
+            if (isError) return "重试"
+            if (isPaused) return "已暂停"
+            if (dlState === "queued") return "排队中"
+            if (dlState === "resolving") return "解析中"
+            if (dlState === "merging") return "合并中"
+            if (dlState === "subtitle" || dlState === "saving") return "保存中"
+            if (dlState === "downloading") {
+                return Math.min(99, Math.max(1, Math.round(targetProgress * 100))) + "%"
+            }
+            return "下载"
+        }
+        readonly property color ink: isComplete ? Theme.success
+                                   : isError ? "#FF8A80"
+                                   : isActiveProgress ? Theme.bright
+                                   : Theme.textPrimary
+
+        property real displayProgress: 0
+        property bool _animateProgress: false
+        property bool _allowColorAnim: false
+        Timer {
+            id: colorAnimUnlockTimer
+            interval: 0
+            repeat: false
+            onTriggered: btn._allowColorAnim = true
+        }
+
+        height: Theme.py(26)
+        radius: Theme.px(8)
+        antialiasing: true
+        color: dlHit.pressed
+               ? (isError ? Theme.withAlpha(Theme.error, 0.18)
+                  : isComplete ? Theme.withAlpha(Theme.success, 0.20)
+                  : Theme.border)
+               : (isComplete ? Theme.withAlpha(Theme.success, 0.12) : Theme.bgSecondary)
+        border.width: 1
+        border.color: isError ? Theme.withAlpha(Theme.error, 0.55)
+                    : isComplete ? Theme.withAlpha(Theme.success, 0.36)
+                    : isActiveProgress ? Theme.withAlpha(Theme.success, 0.42)
+                    : isPaused ? Theme.withAlpha(Theme.success, 0.28)
+                    : "transparent"
+
+        scale: dlHit.pressed ? (width > Theme.px(100) ? 0.98 : 0.93) : 1
+        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        Behavior on color { enabled: btn._allowColorAnim; ColorAnimation { duration: 95 } }
+        Behavior on border.color { enabled: btn._allowColorAnim; ColorAnimation { duration: 120 } }
+        Behavior on displayProgress {
+            enabled: btn._animateProgress
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+
+        Component.onCompleted: {
+            _allowColorAnim = false
+            _animateProgress = false
+            displayProgress = showProgressMask ? targetProgress : 0
+            maskCanvas.requestPaint()
+            if (visible) colorAnimUnlockTimer.restart()
+        }
+        onVisibleChanged: {
+            if (visible) {
+                colorAnimUnlockTimer.restart()
+            } else {
+                colorAnimUnlockTimer.stop()
+                _allowColorAnim = false
+            }
+        }
+        onVideoKeyChanged: {
+            colorAnimUnlockTimer.stop()
+            _allowColorAnim = false
+            _animateProgress = false
+            displayProgress = showProgressMask ? targetProgress : 0
+            maskCanvas.requestPaint()
+            if (visible) colorAnimUnlockTimer.restart()
+        }
+        onTargetProgressChanged: {
+            _animateProgress = showProgressMask && targetProgress >= displayProgress
+            displayProgress = showProgressMask ? targetProgress : 0
+        }
+        onShowProgressMaskChanged: {
+            if (!showProgressMask) {
+                _animateProgress = false
+                displayProgress = 0
+            } else {
+                _animateProgress = targetProgress >= displayProgress
+                displayProgress = targetProgress
+            }
+            maskCanvas.requestPaint()
+        }
+        onDisplayProgressChanged: if (showProgressMask) maskCanvas.requestPaint()
+        onIsErrorChanged: maskCanvas.requestPaint()
+        onIsPausedChanged: maskCanvas.requestPaint()
+        onRawProgressChanged: if (isError) maskCanvas.requestPaint()
+
+        Accessible.role: Accessible.Button
+        Accessible.name: isComplete ? "已下载"
+                         : isError ? "下载失败，点击重试"
+                         : isPaused ? "下载已暂停，点击继续"
+                         : isActiveProgress ? ("下载进度，" + label)
+                         : "下载"
+        Accessible.onPressAction: btn.triggered()
+
+        Canvas {
+            id: maskCanvas
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: btn.showProgressMask || btn.isError
+            onVisibleChanged: if (visible) requestPaint()
+            onWidthChanged: if (visible) requestPaint()
+            onHeightChanged: if (visible) requestPaint()
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                if (width <= 0 || height <= 0) return
+                var r = Math.max(0, Math.min(btn.radius - 1, height / 2))
+                ctx.save()
+                ctx.beginPath()
+                ctx.roundedRect(0, 0, width, height, r, r)
+                ctx.clip()
+                if (btn.isError) {
+                    ctx.fillStyle = Theme.withAlpha(Theme.error, 0.24)
+                    ctx.fillRect(0, 0, width, height)
+                    if (btn.rawProgress > 0.02) {
+                        ctx.fillStyle = Theme.withAlpha(Theme.error, 0.14)
+                        ctx.fillRect(0, 0, width * Math.min(1, btn.rawProgress), height)
+                    }
+                } else if (btn.showProgressMask) {
+                    var fillW = Math.max(0, Math.min(width, width * btn.displayProgress))
+                    if (fillW > 0) {
+                        ctx.fillStyle = btn.isPaused
+                                        ? Theme.withAlpha(Theme.success, 0.16)
+                                        : Theme.withAlpha(Theme.success, 0.28)
+                        ctx.fillRect(0, 0, fillW, height)
+                        if (!btn.isPaused && fillW > 2 && fillW < width - 1) {
+                            ctx.fillStyle = Theme.withAlpha(Theme.success, 0.55)
+                            ctx.fillRect(Math.max(0, fillW - 1), 0, 1, height)
+                        }
+                    }
+                }
+                ctx.restore()
+            }
+        }
+
+        TextMetrics { id: dlLabelMetrics; text: btn.label; font: dlCaption.font }
+        Row {
+            anchors.centerIn: parent
+            spacing: Theme.px(5)
+            Components.Glyph {
+                width: btn.iconSize
+                name: btn.iconName
+                ink: btn.ink
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                id: dlCaption
+                width: Math.max(0, Math.min(Math.ceil(dlLabelMetrics.advanceWidth),
+                                            btn.width - btn.iconSize - Theme.px(15)))
+                text: btn.label
+                textFormat: Text.PlainText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontNormal
+                font.weight: btn.isComplete || btn.isError ? Font.Medium : Font.Normal
+                color: btn.ink
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        MouseArea {
+            id: dlHit
+            anchors.fill: parent
+            pressAndHoldInterval: 550
+            property bool holdTriggered: false
+            onPressed: holdTriggered = false
+            onPressAndHold: {
+                holdTriggered = true
+                btn.longPressed()
+            }
+            onClicked: if (!holdTriggered) btn.triggered()
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
     // 完整标题弹出层（视频标题 / 分集标题共用统一弹出壳）
     // ═══════════════════════════════════════════════════════════
     Components.PopupSheet {
@@ -2133,12 +2433,14 @@ Rectangle {
         }
 
         schedulePendingRefresh()
+        syncDownloadPublishedStatus()
     }
 
     onVisibleChanged: {
         if (visible) {
             if (_completed && !pageTransitionActive) _heroImagesReady = true
             restorePartListPosition()
+            syncDownloadPublishedStatus()
 
             if (controller) {
                 savedPartCid = controller.videoCid || 0

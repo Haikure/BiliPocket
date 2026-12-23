@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QMutexLocker>
 #include <QThread>
+#include <algorithm>
 
 namespace BiliBackend {
 
@@ -27,7 +28,8 @@ BiliDownloadManager::BiliDownloadManager(BiliAuthStore *auth, BiliMediaMerger *m
       m_outputDir(mediaOutputDir()),
       m_snapshot{{QStringLiteral("paused"), false},
                  {QStringLiteral("tasks"), QJsonArray()},
-                 {QStringLiteral("completed_count"), 0}} {}
+                 {QStringLiteral("completed_count"), 0},
+                 {QStringLiteral("published"), QJsonArray()}} {}
 
 BiliDownloadManager::~BiliDownloadManager() {
   stop();
@@ -65,6 +67,18 @@ void BiliDownloadManager::stop() {
   delete m_workerThread;
   m_workerThread = nullptr;
   m_worker = nullptr;
+}
+
+QString BiliDownloadManager::makeTaskId(const QString &bvid, qint64 cid, int quality) {
+  const QByteArray keyBytes =
+      QStringLiteral("%1:%2:%3").arg(bvid).arg(cid).arg(quality).toUtf8();
+  return QString::fromLatin1(
+      QCryptographicHash::hash(keyBytes, QCryptographicHash::Sha256).left(16).toHex());
+}
+
+QString BiliDownloadManager::publishedSuffixKey(const QString &taskId, int quality) {
+  const QString ext = (quality == 0) ? QStringLiteral(".m4a") : QStringLiteral(".mp4");
+  return taskId.left(12).toLower() + ext;
 }
 
 bool BiliDownloadManager::validTaskId(const QString &id) {
@@ -150,6 +164,7 @@ bool BiliDownloadManager::loadDisk() {
       }
     }
   }
+  refreshPublishedKeysOnWorker();
   return saveDisk();
 }
 
@@ -254,6 +269,53 @@ bool BiliDownloadManager::removePublishedFiles(const DownloadTask &t, QString *e
   return true;
 }
 
+bool BiliDownloadManager::refreshPublishedKeysOnWorker() {
+  Q_ASSERT(QThread::currentThread() == m_workerThread);
+  QSet<QString> scanned;
+  const QDir outDir(m_outputDir);
+  if (outDir.exists()) {
+    const QFileInfoList entries = outDir.entryInfoList(QDir::Files);
+    for (const QFileInfo &fi : entries) {
+      if (fi.size() <= 0) continue;
+      const QString name = fi.fileName();
+      QString ext;
+      if (name.endsWith(QLatin1String(".mp4"), Qt::CaseInsensitive)) {
+        ext = QStringLiteral(".mp4");
+      } else if (name.endsWith(QLatin1String(".m4a"), Qt::CaseInsensitive)) {
+        ext = QStringLiteral(".m4a");
+      } else {
+        continue;
+      }
+      // 匹配 "_<12位hex>.mp4/.m4a"
+      if (name.size() < 17) continue;
+      const int idStart = name.size() - 4 - 12;
+      if (name.at(idStart - 1) != QLatin1Char('_')) continue;
+      bool hexOk = true;
+      for (int i = 0; i < 12; ++i) {
+        const ushort c = name.at(idStart + i).unicode();
+        const bool isHex =
+            (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (!isHex) {
+          hexOk = false;
+          break;
+        }
+      }
+      if (!hexOk) continue;
+      scanned.insert(name.mid(idStart, 12).toLower() + ext);
+    }
+  }
+  m_lastPublishedScanMs = QDateTime::currentMSecsSinceEpoch();
+  if (scanned == m_publishedKeys) return false;
+  m_publishedKeys = std::move(scanned);
+  return true;
+}
+
+void BiliDownloadManager::markPublishedKeyOnWorker(const DownloadTask &t) {
+  Q_ASSERT(QThread::currentThread() == m_workerThread);
+  if (!validTaskId(t.id)) return;
+  m_publishedKeys.insert(publishedSuffixKey(t.id, t.quality));
+}
+
 QJsonObject BiliDownloadManager::snapshot() const {
   QMutexLocker locker(&m_snapshotMutex);
   return m_snapshot;
@@ -295,6 +357,23 @@ void BiliDownloadManager::control(const QString &action, const QString &id,
                std::move(onFinished));
 }
 
+void BiliDownloadManager::syncPublished() {
+  Q_ASSERT(QThread::currentThread() == thread());
+  if (m_stopRequested.load() || !m_workerThread || !m_worker) return;
+  Worker *worker = m_worker;
+  QMetaObject::invokeMethod(
+      worker,
+      [this]() {
+        if (m_stopRequested.load()) return;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (m_lastPublishedScanMs > 0 && (now - m_lastPublishedScanMs) < 1500) return;
+        if (refreshPublishedKeysOnWorker()) {
+          emitSnapshotThrottled(true);
+        }
+      },
+      Qt::QueuedConnection);
+}
+
 bool BiliDownloadManager::enqueueOnWorker(const QJsonObject &taskObj, QString *errorOut) {
   Q_ASSERT(QThread::currentThread() == m_workerThread);
   DownloadTask t;
@@ -333,10 +412,7 @@ bool BiliDownloadManager::enqueueOnWorker(const QJsonObject &taskObj, QString *e
     t.subtitle = u.toString();
   }
 
-  const QByteArray keyBytes =
-      QStringLiteral("%1:%2:%3").arg(t.bvid).arg(t.cid).arg(t.quality).toUtf8();
-  t.id = QString::fromLatin1(
-      QCryptographicHash::hash(keyBytes, QCryptographicHash::Sha256).left(16).toHex());
+  t.id = makeTaskId(t.bvid, t.cid, t.quality);
   t.state = QStringLiteral("queued");
   t.status = QStringLiteral("等待下载");
   t.progress = 0.0;
@@ -362,6 +438,7 @@ bool BiliDownloadManager::enqueueOnWorker(const QJsonObject &taskObj, QString *e
       }
     }
     if (hasPublishedDownload(t, errorOut)) {
+      markPublishedKeyOnWorker(t);
       if (errorOut) *errorOut = QStringLiteral("该视频已下载，文件在 bili 文件夹中");
       return false;
     }
@@ -496,6 +573,9 @@ bool BiliDownloadManager::controlOnWorker(const QString &action, const QString &
           saveDisk();
           return false;
         }
+        if (withFiles) {
+          refreshPublishedKeysOnWorker();
+        }
         QDir dir(taskDir(id));
         if (dir.exists() && !dir.removeRecursively()) {
           if (errorOut) *errorOut = QStringLiteral("删除缓存目录失败");
@@ -563,6 +643,13 @@ void BiliDownloadManager::emitSnapshotThrottled(bool force) {
   }
   snap.insert(QStringLiteral("tasks"), tasks);
   snap.insert(QStringLiteral("completed_count"), completed);
+  QStringList sortedPublished(m_publishedKeys.begin(), m_publishedKeys.end());
+  std::sort(sortedPublished.begin(), sortedPublished.end());
+  QJsonArray publishedArr;
+  for (const QString &key : sortedPublished) {
+    publishedArr.append(key);
+  }
+  snap.insert(QStringLiteral("published"), publishedArr);
   {
     QMutexLocker locker(&m_snapshotMutex);
     m_snapshot = snap;
