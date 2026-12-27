@@ -44,7 +44,7 @@ public:
     request.setRawHeader("Referer", BiliBackend::kDefaultReferer);
     request.setRawHeader("User-Agent", BiliBackend::kDefaultUserAgent);
     request.setRawHeader("Accept-Encoding", "identity");
-    request.setRawHeader("Range", "bytes=0-" + QByteArray::number(m_target - 1));
+    request.setRawHeader("Range", "bytes=0-");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setMaximumRedirectsAllowed(5);
     m_reply = m_network->get(request);
