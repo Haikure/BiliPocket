@@ -584,7 +584,7 @@ Rectangle {
         objectName: "errorLabel"
         property string message: {
             var messages = []
-            if (!player.loading && player.errorString.length)
+            if (!player.loading && !app.preparingPlayback && player.errorString.length)
                 messages.push(player.errorString)
             if (player.subtitleErrorString.length)
                 messages.push("字幕：" + player.subtitleErrorString)
